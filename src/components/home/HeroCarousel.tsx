@@ -14,8 +14,6 @@ export const HeroCarousel: React.FC = () => {
   const [touchStartX, setTouchStartX] = useState<number | null>(null);
   const [touchEndX, setTouchEndX] = useState<number | null>(null);
   const timerRef = useRef<NodeJS.Timeout | null>(null);
-  // Each photo's real shape (width ÷ height), measured when it loads
-  const [ratios, setRatios] = useState<Record<string, number>>({});
 
   const count = HERO_SLIDES.length;
   const nextSlide = useCallback(() => {
@@ -53,12 +51,8 @@ export const HeroCarousel: React.FC = () => {
 
   if (!count) {
     // Nothing set up yet: keep the space while loading, otherwise show no carousel
-    return loading ? <div className="w-full bg-gray-100 animate-pulse" style={{ aspectRatio: "16 / 9", maxHeight: "70vh" }} /> : null;
+    return loading ? <div className="w-full bg-gray-100 animate-pulse" style={{ height: "clamp(220px, 55vw, 560px)" }} /> : null;
   }
-
-  // The banner takes the shape of the current photo, so the photo fills it completely
-  // without being cut. Very tall photos are capped so they don't take over the screen.
-  const activeRatio = ratios[HERO_SLIDES[currentSlide]?.id] || 16 / 9;
 
   return (
     <div
@@ -70,22 +64,21 @@ export const HeroCarousel: React.FC = () => {
       onTouchEnd={handleTouchEnd}
       aria-roledescription="carousel"
       aria-label="UG Made Promotional Slides"
-      style={{ aspectRatio: String(activeRatio), maxHeight: "75vh", transition: "aspect-ratio 0.5s ease" }}
     >
       {/* Slides */}
       <div
-        className="flex h-full transition-transform duration-700 ease-in-out"
+        className="flex transition-transform duration-700 ease-in-out"
         style={{ transform: `translateX(-${currentSlide * 100}%)` }}
       >
         {HERO_SLIDES.map((slide, index) => (
           <div
             key={slide.id}
-            className="w-full h-full shrink-0 relative flex items-end"
+            className="w-full shrink-0 relative flex items-end sm:items-center"
+            style={{ height: "clamp(220px, 55vw, 560px)" }}
             aria-hidden={currentSlide !== index}
           >
             {/* Background image */}
             <div className="absolute inset-0">
-              {/* The photo fills the whole banner (banner matches the photo's shape) */}
               <SafeImage
                 src={slide.image_url}
                 alt={slide.title || "UG Made"}
@@ -93,18 +86,9 @@ export const HeroCarousel: React.FC = () => {
                 priority={index === 0}
                 className="object-cover object-center"
                 sizes="100vw"
-                onLoad={(e) => {
-                  const img = e.currentTarget;
-                  if (img.naturalWidth && img.naturalHeight) {
-                    const r = img.naturalWidth / img.naturalHeight;
-                    setRatios((prev) => (prev[slide.id] === r ? prev : { ...prev, [slide.id]: r }));
-                  }
-                }}
               />
-              {/* Light shade only behind the text, so the photo stays clearly visible */}
-              {(slide.title || slide.subtitle || slide.badge_text) && (
-                <div className="absolute inset-x-0 bottom-0 h-1/2 bg-gradient-to-t from-black/70 via-black/25 to-transparent" />
-              )}
+              {/* Gradient: strong on bottom for mobile, left-side for desktop */}
+              <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/50 to-black/10 sm:bg-gradient-to-r sm:from-black/80 sm:via-black/50 sm:to-transparent" />
             </div>
 
             {/* Tap anywhere on the slide to follow its link */}
@@ -113,7 +97,7 @@ export const HeroCarousel: React.FC = () => {
             )}
 
             {/* Clean minimal slide content (no buttons, few words) */}
-            <div className="relative z-[5] w-full sm:max-w-xl px-5 sm:px-10 md:px-16 pb-8 sm:pb-10 pointer-events-none">
+            <div className="relative z-[5] w-full sm:max-w-xl px-5 sm:px-10 md:px-16 pb-6 sm:pb-0 sm:py-8 pointer-events-none">
               {/* Pill badge */}
               {slide.badge_text && (
                 <div className="inline-block mb-1.5">

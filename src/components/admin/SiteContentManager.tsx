@@ -193,7 +193,7 @@ function CarouselManager({ onChanged }: { onChanged: () => void }) {
           <Plus size={14} /> Add slide
         </button>
       </div>
-      <p className="text-[11px] text-gray-500 mb-4">The banner takes the shape of each photo, so photos fill it without being cut. Wide (landscape) photos look best on phones and computers; very tall photos are limited to most of the screen height. Hidden slides stay saved but aren&apos;t shown.</p>
+      <p className="text-[11px] text-gray-500 mb-4">Wide photos work best (about 1600 × 700). Hidden slides stay saved but aren&apos;t shown.</p>
 
       {error && (
         <p className="text-xs text-red-700 bg-red-50 border border-red-200 rounded-lg p-2.5 mb-3 flex items-center gap-1.5">
