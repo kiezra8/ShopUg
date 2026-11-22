@@ -16,7 +16,7 @@ import { Mic, Square, X, Sparkles, AlertCircle, ArrowRight, RotateCcw, Loader2 }
 import { useLanguage } from "@/context/LanguageContext";
 import { APP_LANGUAGES, getLanguage } from "@/lib/i18n/languages";
 import { getSavedSunbirdKey, sunbirdSpeechToText, translateToEnglish } from "@/lib/i18n/translator";
-import { geminiTranscribeSearch, checkAiAvailable } from "@/lib/ai/gemini";
+import { geminiTranscribeSearch } from "@/lib/ai/gemini";
 import { translateWithFreeAI, cleanIntentPhrases, healVoiceTranscription } from "@/lib/utils/aiSearchAssistant";
 import { searchProducts, LocalMatch } from "@/lib/utils/localSearch";
 import { useProducts } from "@/context/ProductsContext";
