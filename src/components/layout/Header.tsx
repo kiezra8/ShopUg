@@ -2,6 +2,7 @@
 
 import React, { useState, useRef, useEffect, useMemo } from "react";
 import Link from "next/link";
+import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { 
   Search, 
@@ -22,15 +23,20 @@ import {
 import { useCart } from "@/context/CartContext";
 import { useWishlist } from "@/context/WishlistContext";
 import { useAuth } from "@/context/AuthContext";
-import { PRODUCTS, CATEGORIES, SELLERS } from "@/lib/data/store";
+import { CATEGORIES } from "@/lib/data/store";
+import { useProducts } from "@/context/ProductsContext";
 import { translateWithFreeAI } from "@/lib/utils/aiSearchAssistant";
 import { VoiceSearchModal } from "@/components/layout/VoiceSearchModal";
+import { LanguageSwitcher } from "@/components/layout/LanguageSwitcher";
+import { searchProducts } from "@/lib/utils/localSearch";
+import { productHref } from "@/lib/utils/links";
 
 export const Header: React.FC = () => {
   const router = useRouter();
   const { totalItems } = useCart();
   const { totalWishlistItems } = useWishlist();
-  const { user, role, switchRole, logout } = useAuth();
+  const { user, role, switchRole, logout, isAdmin } = useAuth();
+  const { products } = useProducts();
 
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedCategory, setSelectedCategory] = useState("all");
@@ -99,27 +105,10 @@ export const Header: React.FC = () => {
   // Filter live suggestions matching original input or translated English terms
   const matchingProducts = useMemo(() => {
     if (!searchQuery.trim()) return [];
-    const qOriginal = searchQuery.toLowerCase();
-    const qTranslated = aiTranslatedText ? aiTranslatedText.toLowerCase() : "";
-    const tokens = [
-      ...qOriginal.split(" "),
-      ...(qTranslated ? qTranslated.split(" ") : []),
-    ].filter((t) => t.length > 2);
-
-    return PRODUCTS.filter((p) => {
-      const name = p.name.toLowerCase();
-      const cat = (p.category_name || "").toLowerCase();
-      const desc = (p.short_description || "").toLowerCase();
-      const sub = (p.subcategory_name || "").toLowerCase();
-
-      return (
-        name.includes(qOriginal) ||
-        cat.includes(qOriginal) ||
-        (qTranslated && (name.includes(qTranslated) || cat.includes(qTranslated) || desc.includes(qTranslated) || sub.includes(qTranslated))) ||
-        tokens.some((t) => name.includes(t) || cat.includes(t))
-      );
-    }).slice(0, 4);
-  }, [searchQuery, aiTranslatedText]);
+    return searchProducts(products, searchQuery, aiTranslatedText)
+      .slice(0, 4)
+      .map((m) => m.product);
+  }, [products, searchQuery, aiTranslatedText]);
 
   const matchingCategories = useMemo(() => {
     if (!searchQuery.trim()) return [];
@@ -131,14 +120,6 @@ export const Header: React.FC = () => {
         (qTranslated && c.name.toLowerCase().includes(qTranslated))
     ).slice(0, 2);
   }, [searchQuery, aiTranslatedText]);
-
-  const matchingSellers = useMemo(() => {
-    if (!searchQuery.trim()) return [];
-    const qOriginal = searchQuery.toLowerCase();
-    return SELLERS.filter((s) =>
-      s.business_name.toLowerCase().includes(qOriginal)
-    ).slice(0, 2);
-  }, [searchQuery]);
 
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -173,34 +154,31 @@ export const Header: React.FC = () => {
             </div>
 
             <div className="flex items-center gap-4">
-              {/* Quick Role Switcher */}
-              <div className="flex items-center gap-1.5 bg-gray-800 px-2.5 py-0.5 rounded text-[11px]">
-                <span className="text-gray-400">Mode:</span>
-                <button
-                  onClick={() => switchRole("customer")}
-                  className={`px-1.5 py-0.5 rounded transition ${
-                    role === "customer" ? "bg-emerald-600 text-white font-semibold" : "text-gray-300 hover:text-white"
-                  }`}
-                >
-                  Customer
-                </button>
-                <button
-                  onClick={() => switchRole("seller")}
-                  className={`px-1.5 py-0.5 rounded transition ${
-                    role === "seller" ? "bg-emerald-600 text-white font-semibold" : "text-gray-300 hover:text-white"
-                  }`}
-                >
-                  Seller
-                </button>
-                <button
-                  onClick={() => switchRole("admin")}
-                  className={`px-1.5 py-0.5 rounded transition ${
-                    role === "admin" ? "bg-emerald-600 text-white font-semibold" : "text-gray-300 hover:text-white"
-                  }`}
-                >
-                  Admin
-                </button>
-              </div>
+              {/* App language */}
+              <LanguageSwitcher variant="dark" />
+
+              {/* View switcher — admin only (shop as a customer or manage the store) */}
+              {isAdmin && (
+                <div className="flex items-center gap-1.5 bg-gray-800 px-2.5 py-0.5 rounded text-[11px]">
+                  <span className="text-gray-400">Mode:</span>
+                  <button
+                    onClick={() => switchRole("customer")}
+                    className={`px-1.5 py-0.5 rounded transition ${
+                      role === "customer" ? "bg-emerald-600 text-white font-semibold" : "text-gray-300 hover:text-white"
+                    }`}
+                  >
+                    Customer
+                  </button>
+                  <button
+                    onClick={() => switchRole("admin")}
+                    className={`px-1.5 py-0.5 rounded transition ${
+                      role === "admin" ? "bg-emerald-600 text-white font-semibold" : "text-gray-300 hover:text-white"
+                    }`}
+                  >
+                    Admin
+                  </button>
+                </div>
+              )}
 
               <Link href="/support" className="text-gray-300 hover:text-white flex items-center gap-1 transition">
                 <Headphones size={12} />
@@ -215,17 +193,18 @@ export const Header: React.FC = () => {
           <div className="flex items-center justify-between gap-3 md:gap-6">
             {/* Logo */}
             <Link href="/" className="flex items-center gap-2 shrink-0 group">
-              <div className="w-10 h-10 rounded-lg bg-emerald-700 flex flex-col items-center justify-center text-white font-black shadow-sm group-hover:bg-emerald-800 transition">
-                <span className="text-sm tracking-tighter leading-none">MIU</span>
-                <div className="flex gap-0.5 mt-0.5">
-                  <span className="w-1 h-1 rounded-full bg-black"></span>
-                  <span className="w-1 h-1 rounded-full bg-yellow-400"></span>
-                  <span className="w-1 h-1 rounded-full bg-red-600"></span>
-                </div>
-              </div>
+              {/* Brand logo (public/logo.png) */}
+              <Image
+                src="/logo.png"
+                alt="UG Made — Made In Uganda"
+                width={44}
+                height={44}
+                priority
+                className="w-10 h-10 sm:w-11 sm:h-11 object-contain group-hover:scale-105 transition-transform"
+              />
               <div className="flex flex-col">
                 <span className="font-extrabold text-xl sm:text-2xl tracking-tight text-gray-900 leading-none">
-                  MIU<span className="text-emerald-700">.</span>
+                  UG<span className="text-emerald-700"> Made</span>
                 </span>
                 <span className="text-[9px] sm:text-[10px] font-semibold text-gray-500 uppercase tracking-widest mt-0.5">
                   Made In Uganda
@@ -257,7 +236,7 @@ export const Header: React.FC = () => {
                 <div className="relative flex-1">
                   <input
                     type="text"
-                    placeholder="Search in English, Luganda, or Swahili (e.g. engatto, emmwanyi, coffee)..."
+                    placeholder="Search in English or any Ugandan language (e.g. engatto, kahawa, coffee)..."
                     value={searchQuery}
                     onChange={(e) => {
                       setSearchQuery(e.target.value);
@@ -337,7 +316,7 @@ export const Header: React.FC = () => {
                           {matchingProducts.map((p) => (
                             <Link
                               key={p.id}
-                              href={`/products/${p.slug}`}
+                              href={productHref(p.slug)}
                               onClick={() => setIsSearchOpen(false)}
                               className="flex items-center justify-between p-2 hover:bg-gray-50 rounded-md transition"
                             >
@@ -365,25 +344,6 @@ export const Header: React.FC = () => {
                               className="block p-2 hover:bg-gray-50 rounded-md text-sm text-gray-700 font-medium transition"
                             >
                               {c.name}
-                            </Link>
-                          ))}
-                        </div>
-                      )}
-
-                      {matchingSellers.length > 0 && (
-                        <div>
-                          <div className="text-[11px] font-bold text-gray-400 uppercase tracking-wider mb-1.5">
-                            Verified Ugandan Makers
-                          </div>
-                          {matchingSellers.map((s) => (
-                            <Link
-                              key={s.id}
-                              href={`/stores/${s.slug}`}
-                              onClick={() => setIsSearchOpen(false)}
-                              className="flex items-center justify-between p-2 hover:bg-gray-50 rounded-md transition"
-                            >
-                              <span className="text-sm text-gray-700">{s.business_name}</span>
-                              <span className="text-xs text-gray-400">{s.district}</span>
                             </Link>
                           ))}
                         </div>
@@ -443,6 +403,11 @@ export const Header: React.FC = () => {
                 <Search size={21} />
               </button>
 
+              {/* App language (mobile & tablet — desktop uses the top bar) */}
+              <div className="md:hidden">
+                <LanguageSwitcher />
+              </div>
+
               {/* Live WhatsApp Chat Button */}
               <Link
                 href="/chat"
@@ -451,15 +416,6 @@ export const Header: React.FC = () => {
               >
                 <MessageCircle size={15} />
                 <span>Live Chat</span>
-              </Link>
-
-              {/* Sell on MIU button */}
-              <Link
-                href={role === "seller" ? "/seller/dashboard" : "/seller/register"}
-                className="hidden lg:inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-2 rounded-lg border border-emerald-700 text-emerald-800 hover:bg-emerald-50 transition"
-              >
-                <Store size={15} />
-                <span>{role === "seller" ? "Seller Dashboard" : "Sell on MIU"}</span>
               </Link>
 
               {/* Admin link if role is admin */}
@@ -521,7 +477,7 @@ export const Header: React.FC = () => {
                 {isUserMenuOpen && (
                   <div className="absolute right-0 top-11 w-56 bg-white border border-gray-200 rounded-lg shadow-xl py-2 z-50 text-sm">
                     <div className="px-4 py-2 border-b border-gray-100">
-                      <p className="text-xs text-gray-500">Signed in as</p>
+                      <p className="text-xs text-gray-500">{user ? "Signed in as" : "Not signed in"}</p>
                       <p className="text-sm font-bold text-gray-900 truncate">{user?.full_name || "Guest"}</p>
                       <span className="inline-block mt-0.5 text-[10px] font-semibold uppercase px-1.5 py-0.2 bg-emerald-100 text-emerald-800 rounded">
                         Role: {role}
@@ -547,40 +503,36 @@ export const Header: React.FC = () => {
                     <Link
                       href="/settings"
                       onClick={() => setIsUserMenuOpen(false)}
-                      className="block px-4 py-2 text-gray-700 hover:bg-gray-50 transition"
+                      className={`block px-4 py-2 transition ${user ? "text-gray-700 hover:bg-gray-50" : "text-emerald-800 font-bold hover:bg-emerald-50"}`}
                     >
-                      Settings
+                      {!user ? "Sign In" : isAdmin ? "Settings" : "Account"}
                     </Link>
 
-                    <div className="border-t border-gray-100 my-1"></div>
+                    {isAdmin && (
+                      <Link
+                        href="/admin"
+                        onClick={() => setIsUserMenuOpen(false)}
+                        className="block px-4 py-2 text-gray-900 font-medium hover:bg-gray-100 transition"
+                      >
+                        Admin Dashboard
+                      </Link>
+                    )}
 
-                    <Link
-                      href="/seller/dashboard"
-                      onClick={() => setIsUserMenuOpen(false)}
-                      className="block px-4 py-2 text-emerald-800 font-medium hover:bg-emerald-50 transition"
-                    >
-                      Seller Center
-                    </Link>
+                    {user && (
+                      <>
+                        <div className="border-t border-gray-100 my-1"></div>
 
-                    <Link
-                      href="/admin"
-                      onClick={() => setIsUserMenuOpen(false)}
-                      className="block px-4 py-2 text-gray-900 font-medium hover:bg-gray-100 transition"
-                    >
-                      Admin Dashboard
-                    </Link>
-
-                    <div className="border-t border-gray-100 my-1"></div>
-
-                    <button
-                      onClick={() => {
-                        logout();
-                        setIsUserMenuOpen(false);
-                      }}
-                      className="w-full text-left px-4 py-2 text-red-600 hover:bg-red-50 transition text-xs font-semibold"
-                    >
-                      Sign Out
-                    </button>
+                        <button
+                          onClick={() => {
+                            logout();
+                            setIsUserMenuOpen(false);
+                          }}
+                          className="w-full text-left px-4 py-2 text-red-600 hover:bg-red-50 transition text-xs font-semibold"
+                        >
+                          Sign Out
+                        </button>
+                      </>
+                    )}
                   </div>
                 )}
               </div>
@@ -593,7 +545,7 @@ export const Header: React.FC = () => {
               <form onSubmit={handleSearchSubmit} className="flex relative">
                 <input
                   type="text"
-                  placeholder="Search in English, Luganda, or Swahili..."
+                  placeholder="Search in English or your language..."
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   autoFocus

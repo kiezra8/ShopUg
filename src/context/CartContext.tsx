@@ -1,11 +1,13 @@
 "use client";
 
 import React, { createContext, useContext, useState, useEffect } from "react";
-import { CartItem, Product } from "@/types/marketplace";
+import { CartItem, Product, PurchaseType } from "@/types/marketplace";
+import { minQtyFor, unitPriceFor } from "@/lib/utils/pricing";
 
 interface CartContextType {
   cart: CartItem[];
-  addToCart: (product: Product, quantity?: number, selected_variant?: CartItem["selected_variant"]) => void;
+  addToCart: (product: Product, quantity?: number, selected_variant?: CartItem["selected_variant"], purchase_type?: PurchaseType) => void;
+  setPurchaseType: (cartItemId: string, purchase_type: PurchaseType) => void;
   removeFromCart: (cartItemId: string) => void;
   updateQuantity: (cartItemId: string, newQuantity: number) => void;
   clearCart: () => void;
@@ -60,13 +62,15 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   const addToCart = (
     product: Product,
     quantity: number = 1,
-    selected_variant?: CartItem["selected_variant"]
+    selected_variant?: CartItem["selected_variant"],
+    purchase_type: PurchaseType = "retail"
   ) => {
     setCart((prevCart) => {
-      // Find matching item by product_id AND same variants
+      // Find matching item by product_id, same variants AND same retail/wholesale option
       const existingIndex = prevCart.findIndex(
         (item) =>
           item.product_id === product.id &&
+          (item.purchase_type || "retail") === purchase_type &&
           JSON.stringify(item.selected_variant || {}) === JSON.stringify(selected_variant || {})
       );
 
@@ -78,17 +82,19 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
         return updated;
       }
 
-      // Calculate unit price based on variant if any
-      const unitPrice = product.price_ugx;
+      // Unit price depends on retail vs wholesale
+      const unitPrice = unitPriceFor(product, purchase_type);
+      const qty = Math.min(Math.max(quantity, minQtyFor(product, purchase_type)), Math.max(1, product.inventory_quantity));
 
       const newItem: CartItem = {
         id: `cart-${product.id}-${Date.now()}`,
         product_id: product.id,
         product,
         selected_variant,
-        quantity: Math.min(quantity, Math.max(1, product.inventory_quantity)),
+        quantity: qty,
+        purchase_type,
         unit_price_ugx: unitPrice,
-        total_price_ugx: unitPrice * quantity,
+        total_price_ugx: unitPrice * qty,
       };
 
       return [...prevCart, newItem];
@@ -108,7 +114,9 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       prev.map((item) => {
         if (item.id === cartItemId) {
           const maxStock = item.product.inventory_quantity;
-          const cappedQty = Math.min(newQuantity, maxStock);
+          // Wholesale lines can't go below the wholesale minimum
+          const minQty = minQtyFor(item.product, item.purchase_type);
+          const cappedQty = Math.min(Math.max(newQuantity, minQty), maxStock);
           return {
             ...item,
             quantity: cappedQty,
@@ -116,6 +124,17 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
           };
         }
         return item;
+      })
+    );
+  };
+
+  const setPurchaseType = (cartItemId: string, purchase_type: PurchaseType) => {
+    setCart((prev) =>
+      prev.map((item) => {
+        if (item.id !== cartItemId) return item;
+        const unitPrice = unitPriceFor(item.product, purchase_type);
+        const qty = Math.min(Math.max(item.quantity, minQtyFor(item.product, purchase_type)), item.product.inventory_quantity);
+        return { ...item, purchase_type, quantity: qty, unit_price_ugx: unitPrice, total_price_ugx: unitPrice * qty };
       })
     );
   };
@@ -175,6 +194,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       value={{
         cart,
         addToCart,
+        setPurchaseType,
         removeFromCart,
         updateQuantity,
         clearCart,

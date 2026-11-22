@@ -1,7 +1,9 @@
 "use client";
 
-import React, { useState, useEffect, useRef, Suspense } from "react";
-import Image from "next/image";
+import React, { useState, useEffect, useRef, useCallback, Suspense } from "react";
+import { SafeImage } from "@/components/ui/SafeImage";
+import { useSiteContent } from "@/context/SiteContentContext";
+import { siteImageKey } from "@/lib/data/siteService";
 import { useSearchParams, useRouter } from "next/navigation";
 import {
   ArrowLeft,
@@ -11,43 +13,70 @@ import {
   Smile,
   Mic,
   Send,
+  Check,
   CheckCheck,
   Play,
   Pause,
   Trash2,
   Shield,
   ShoppingBag,
-  PhoneCall
+  PhoneCall,
+  Loader2
 } from "lucide-react";
 import { BottomNavigation } from "@/components/layout/BottomNavigation";
+import { useAuth } from "@/context/AuthContext";
+import {
+  ChatMessage,
+  ChatRole,
+  Conversation,
+  fetchConversations,
+  fetchMessages,
+  getVoiceNoteUrl,
+  markConversationRead,
+  sendMessage,
+  subscribeToMessages,
+  uploadVoiceNote,
+} from "@/lib/chat/chatService";
 
-interface Message {
-  id: string;
-  sender: "user" | "support";
-  text?: string;
-  voiceNote?: {
-    duration: number; // in seconds
-    audioWaveform: number[];
-  };
-  timestamp: string;
-  isRead: boolean;
-  orderInfo?: boolean;
+
+const formatTime = (iso: string) => new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+
+const formatTimer = (sec: number) => {
+  const mins = Math.floor(sec / 60);
+  const secs = sec % 60;
+  return `${mins}:${secs < 10 ? "0" : ""}${secs}`;
+};
+
+/** Stable pseudo-waveform per message id */
+function waveformFor(id: string): number[] {
+  let h = 0;
+  for (let i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) >>> 0;
+  return Array.from({ length: 22 }, () => {
+    h = (h * 1103515245 + 12345) >>> 0;
+    return (h % 24) + 6;
+  });
 }
 
-function ChatContent() {
-  const router = useRouter();
-  const searchParams = useSearchParams();
-  const orderParam = searchParams.get("order");
+interface ChatThreadProps {
+  conversationUserId: string;
+  viewerRole: ChatRole;
+  title: string;
+  subtitle: string;
+  onBack: () => void;
+  /** Order summary sent from the cart (customers only) */
+  orderText?: string | null;
+}
 
-  const [messages, setMessages] = useState<Message[]>([
-    {
-      id: "msg-welcome-1",
-      sender: "support",
-      text: "👋 Jambo! Welcome to MIU (Made In Uganda) Live Order & Support Desk. We are here 24/7 to help you with purchases, MTN/Airtel MoMo escrow, and nationwide deliveries across Uganda.",
-      timestamp: "10:00 AM",
-      isRead: true,
-    },
-  ]);
+function ChatThread({ conversationUserId, viewerRole, title, subtitle, onBack, orderText }: ChatThreadProps) {
+  const router = useRouter();
+  const { user } = useAuth();
+  // Support desk photo is set by the admin (Admin → Carousel & Images)
+  const AVATAR = useSiteContent().imageFor(siteImageKey.supportAvatar);
+
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [loadingMessages, setLoadingMessages] = useState(true);
+  const [sendError, setSendError] = useState<string | null>(null);
+  const [sending, setSending] = useState(false);
 
   const [inputText, setInputText] = useState("");
   const [isRecording, setIsRecording] = useState(false);
@@ -58,196 +87,169 @@ function ChatContent() {
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const recordingTimerRef = useRef<NodeJS.Timeout | null>(null);
-  const playbackTimerRef = useRef<NodeJS.Timeout | null>(null);
   const callTimerRef = useRef<NodeJS.Timeout | null>(null);
+  const recorderRef = useRef<MediaRecorder | null>(null);
+  const chunksRef = useRef<Blob[]>([]);
+  const discardRef = useRef(false);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const orderSentRef = useRef(false);
+  const recordingSecondsRef = useRef(0);
 
-  const scrollToBottom = () => {
-    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
-  };
+  const otherRole: ChatRole = viewerRole === "customer" ? "admin" : "customer";
+
+  const addMessage = useCallback((msg: ChatMessage) => {
+    setMessages((prev) => {
+      const i = prev.findIndex((m) => m.id === msg.id);
+      if (i === -1) return [...prev, msg].sort((a, b) => a.created_at.localeCompare(b.created_at));
+      const next = [...prev];
+      next[i] = msg;
+      return next;
+    });
+  }, []);
+
+  // Load + live updates
+  useEffect(() => {
+    let active = true;
+    setLoadingMessages(true);
+    fetchMessages(conversationUserId)
+      .then((list) => active && setMessages(list))
+      .catch(() => active && setSendError("Couldn't load messages. Check your connection."))
+      .finally(() => active && setLoadingMessages(false));
+    markConversationRead(conversationUserId, otherRole).catch(() => {});
+
+    const unsubscribe = subscribeToMessages(conversationUserId, (msg) => {
+      addMessage(msg);
+      if (msg.sender_role === otherRole && !msg.read_at) markConversationRead(conversationUserId, otherRole).catch(() => {});
+    });
+    return () => {
+      active = false;
+      unsubscribe();
+    };
+  }, [conversationUserId, otherRole, addMessage]);
 
   useEffect(() => {
-    scrollToBottom();
+    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages, isRecording]);
 
-  // Handle incoming order from cart
-  useEffect(() => {
-    if (orderParam) {
+  const send = useCallback(
+    async (fields: { body?: string; audioPath?: string; audioDuration?: number; isOrder?: boolean }) => {
+      if (!user) return false;
+      setSending(true);
+      setSendError(null);
       try {
-        const decoded = decodeURIComponent(orderParam);
-        const orderMessageId = `order-${Date.now()}`;
-        
-        // Add user's order message
-        const now = new Date();
-        const timeStr = now.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-
-        const newMsg: Message = {
-          id: orderMessageId,
-          sender: "user",
-          text: decoded,
-          timestamp: timeStr,
-          isRead: true,
-          orderInfo: true,
-        };
-
-        setMessages((prev) => {
-          if (prev.some((m) => m.text === decoded)) return prev;
-          return [...prev, newMsg];
-        });
-
-        // Trigger automatic support confirmation
-        setTimeout(() => {
-          const replyTime = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-          setMessages((prev) => [
-            ...prev,
-            {
-              id: `support-reply-${Date.now()}`,
-              sender: "support",
-              text: "✅ Order Received! Thank you for supporting Ugandan artisans & producers. 🇺🇬\n\nTo complete your order dispatch, please reply here with your:\n1. Delivery address (e.g. Kampala, Nakasero / Jinja / Mbarara)\n2. Recipient Name & Phone number for MTN / Airtel Mobile Money verification.",
-              timestamp: replyTime,
-              isRead: true,
-            },
-          ]);
-        }, 1200);
-      } catch (err) {
-        console.error("Failed to parse order param:", err);
+        const msg = await sendMessage({ conversationUserId, senderId: user.id, senderRole: viewerRole, ...fields });
+        addMessage(msg);
+        return true;
+      } catch {
+        setSendError("Message not sent. Check your connection and try again.");
+        return false;
+      } finally {
+        setSending(false);
       }
-    }
-  }, [orderParam]);
+    },
+    [user, conversationUserId, viewerRole, addMessage]
+  );
+
+  // Order summary from the cart → send once to the admin
+  useEffect(() => {
+    if (!orderText || loadingMessages || orderSentRef.current || viewerRole !== "customer") return;
+    orderSentRef.current = true;
+    if (messages.some((m) => m.is_order && m.body === orderText)) return;
+    send({ body: orderText, isOrder: true }).then((ok) => {
+      if (ok) router.replace("/chat");
+    });
+  }, [orderText, loadingMessages, messages, viewerRole, send, router]);
 
   // Handle text submit
-  const handleSendText = (e?: React.FormEvent) => {
+  const handleSendText = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
-    if (!inputText.trim()) return;
-
-    const now = new Date();
-    const timeStr = now.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-
-    const userMsg: Message = {
-      id: `user-${Date.now()}`,
-      sender: "user",
-      text: inputText.trim(),
-      timestamp: timeStr,
-      isRead: true,
-    };
-
-    setMessages((prev) => [...prev, userMsg]);
-    const sentText = inputText.trim();
+    const text = inputText.trim();
+    if (!text || sending) return;
     setInputText("");
-
-    // Automated smart assistant response
-    setTimeout(() => {
-      const replyTime = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-      let reply = "Thank you for reaching out! An MIU Uganda customer support representative has reviewed your message. We are processing your request immediately.";
-      
-      const lower = sentText.toLowerCase();
-      if (lower.includes("delivery") || lower.includes("where")) {
-        reply = "🚚 Nationwide Delivery: Orders in Kampala & Wakiso arrive within 24-48 hours. Orders to other districts (Jinja, Mbarara, Gulu, Mbale) arrive in 2-3 business days.";
-      } else if (lower.includes("momo") || lower.includes("mtn") || lower.includes("airtel") || lower.includes("pay")) {
-        reply = "💳 Payment is 100% secure via Escrow! You can pay using MTN Mobile Money (*165#) or Airtel Money (*185#). Funds are held safely until you receive and inspect your items.";
-      } else if (lower.includes("price") || lower.includes("discount")) {
-        reply = "🏷️ All prices on MIU are quoted in Ugandan Shillings (UGX). Use coupon code MIU2026 for a special promotional discount on your cart items!";
-      }
-
-      setMessages((prev) => [
-        ...prev,
-        {
-          id: `support-${Date.now()}`,
-          sender: "support",
-          text: reply,
-          timestamp: replyTime,
-          isRead: true,
-        },
-      ]);
-    }, 1200);
+    const ok = await send({ body: text });
+    if (!ok) setInputText(text);
   };
 
-  // Voice Note Recording
-  const startRecording = () => {
-    setIsRecording(true);
-    setRecordingSeconds(0);
-    recordingTimerRef.current = setInterval(() => {
-      setRecordingSeconds((prev) => prev + 1);
-    }, 1000);
-  };
-
-  const cancelRecording = () => {
-    setIsRecording(false);
-    if (recordingTimerRef.current) clearInterval(recordingTimerRef.current);
-    setRecordingSeconds(0);
-  };
-
-  const sendVoiceNote = () => {
-    if (!isRecording) return;
-    setIsRecording(false);
-    if (recordingTimerRef.current) clearInterval(recordingTimerRef.current);
-
-    const duration = Math.max(recordingSeconds, 2);
-    const now = new Date();
-    const timeStr = now.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-
-    // Generate random waveform heights
-    const waveform = Array.from({ length: 22 }, () => Math.floor(Math.random() * 24) + 6);
-
-    const voiceMsg: Message = {
-      id: `voice-${Date.now()}`,
-      sender: "user",
-      voiceNote: {
-        duration,
-        audioWaveform: waveform,
-      },
-      timestamp: timeStr,
-      isRead: true,
-    };
-
-    setMessages((prev) => [...prev, voiceMsg]);
-    setRecordingSeconds(0);
-
-    // Support acknowledges voice note
-    setTimeout(() => {
-      const replyTime = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-      setMessages((prev) => [
-        ...prev,
-        {
-          id: `support-vn-${Date.now()}`,
-          sender: "support",
-          text: "🎙️ Voice note received and reviewed by the MIU team! We will confirm your order details shortly.",
-          timestamp: replyTime,
-          isRead: true,
-        },
-      ]);
-    }, 1500);
-  };
-
-  // Playback simulated voice note audio
-  const togglePlayVoice = (id: string, duration: number) => {
-    if (playingVoiceId === id) {
-      setPlayingVoiceId(null);
-      if (playbackTimerRef.current) clearTimeout(playbackTimerRef.current);
-    } else {
-      setPlayingVoiceId(id);
-      
-      // Beep sound with Web Audio API for tactile feedback
-      try {
-        const audioCtx = new (window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext)();
-        const osc = audioCtx.createOscillator();
-        const gain = audioCtx.createGain();
-        osc.type = "sine";
-        osc.frequency.setValueAtTime(440, audioCtx.currentTime);
-        gain.gain.setValueAtTime(0.05, audioCtx.currentTime);
-        gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.3);
-        osc.connect(gain);
-        gain.connect(audioCtx.destination);
-        osc.start();
-        osc.stop(audioCtx.currentTime + 0.3);
-      } catch {
-        // audio context fallback
-      }
-
-      playbackTimerRef.current = setTimeout(() => {
-        setPlayingVoiceId(null);
-      }, duration * 1000);
+  // Voice Note Recording (real microphone audio, stored in Supabase Storage)
+  const startRecording = async () => {
+    setSendError(null);
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const recorder = new MediaRecorder(stream);
+      recorderRef.current = recorder;
+      chunksRef.current = [];
+      discardRef.current = false;
+      recorder.ondataavailable = (ev) => ev.data.size && chunksRef.current.push(ev.data);
+      recorder.onstop = async () => {
+        stream.getTracks().forEach((t) => t.stop());
+        const seconds = recordingSecondsRef.current;
+        if (discardRef.current || !chunksRef.current.length) return;
+        const blob = new Blob(chunksRef.current, { type: recorder.mimeType || "audio/webm" });
+        setSending(true);
+        try {
+          const path = await uploadVoiceNote(conversationUserId, blob);
+          await send({ audioPath: path, audioDuration: Math.max(seconds, 1) });
+        } catch {
+          setSendError("Voice note not sent. Check your connection and try again.");
+        } finally {
+          setSending(false);
+        }
+      };
+      recorder.start();
+      setIsRecording(true);
+      setRecordingSeconds(0);
+      recordingSecondsRef.current = 0;
+      recordingTimerRef.current = setInterval(() => {
+        recordingSecondsRef.current += 1;
+        setRecordingSeconds(recordingSecondsRef.current);
+      }, 1000);
+    } catch {
+      setSendError("Microphone access was blocked. Allow the microphone to send voice notes.");
     }
   };
+
+  const stopRecorder = (discard: boolean) => {
+    discardRef.current = discard;
+    setIsRecording(false);
+    if (recordingTimerRef.current) clearInterval(recordingTimerRef.current);
+    if (recorderRef.current && recorderRef.current.state !== "inactive") recorderRef.current.stop();
+    recorderRef.current = null;
+    setRecordingSeconds(0);
+  };
+
+  const cancelRecording = () => stopRecorder(true);
+  const sendVoiceNote = () => {
+    if (!isRecording) return;
+    stopRecorder(false);
+  };
+
+  // Play a stored voice note
+  const togglePlayVoice = async (msg: ChatMessage) => {
+    if (playingVoiceId === msg.id) {
+      audioRef.current?.pause();
+      setPlayingVoiceId(null);
+      return;
+    }
+    audioRef.current?.pause();
+    if (!msg.audio_path) return;
+    const url = await getVoiceNoteUrl(msg.audio_path);
+    if (!url) return setSendError("Couldn't load this voice note.");
+    const audio = new Audio(url);
+    audioRef.current = audio;
+    audio.onended = () => setPlayingVoiceId(null);
+    audio.onerror = () => setPlayingVoiceId(null);
+    setPlayingVoiceId(msg.id);
+    audio.play().catch(() => setPlayingVoiceId(null));
+  };
+
+  useEffect(
+    () => () => {
+      audioRef.current?.pause();
+      if (recordingTimerRef.current) clearInterval(recordingTimerRef.current);
+      if (callTimerRef.current) clearInterval(callTimerRef.current);
+    },
+    []
+  );
 
   // WhatsApp Simulated Call
   const handleStartCall = () => {
@@ -264,22 +266,16 @@ function ChatContent() {
     setCallDuration(0);
   };
 
-  const formatTimer = (sec: number) => {
-    const mins = Math.floor(sec / 60);
-    const secs = sec % 60;
-    return `${mins}:${secs < 10 ? "0" : ""}${secs}`;
-  };
-
   return (
     <div className="min-h-screen bg-[#0b141a] sm:bg-gray-100 flex flex-col justify-between">
       {/* Container */}
       <div className="flex-1 w-full max-w-2xl mx-auto flex flex-col bg-[#efeae2] shadow-2xl relative overflow-hidden pb-16 sm:pb-20">
-        
+
         {/* ── WhatsApp Green Top Header (#075E54) ── */}
         <header className="sticky top-0 z-30 bg-[#075E54] text-white px-3 py-2.5 flex items-center justify-between shadow-md">
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 min-w-0">
             <button
-              onClick={() => router.back()}
+              onClick={onBack}
               className="p-1 hover:bg-black/15 rounded-full transition text-white"
               aria-label="Go back"
             >
@@ -287,28 +283,21 @@ function ChatContent() {
             </button>
 
             {/* Profile Avatar */}
-            <div className="relative w-10 h-10 rounded-full overflow-hidden bg-white/20 border border-white/30 flex-shrink-0">
-              <Image
-                src="https://i.pinimg.com/736x/c1/cc/02/c1cc02f175e369f50d77444ffef96df7.jpg"
-                alt="MIU Orders Desk"
-                fill
-                className="object-cover"
-              />
+            <div className="relative w-10 h-10 rounded-full overflow-hidden bg-white/20 border border-white/30 flex-shrink-0 flex items-center justify-center font-black">
+              {viewerRole === "customer" ? (
+                <SafeImage src={AVATAR} alt="UG Made Orders Desk" fill className="object-cover" />
+              ) : (
+                <span>{title[0]?.toUpperCase()}</span>
+              )}
             </div>
 
             {/* Contact Title & Status */}
-            <div className="cursor-pointer" onClick={() => router.push("/")}>
+            <div className="min-w-0">
               <div className="flex items-center gap-1.5">
-                <h1 className="font-bold text-sm sm:text-base leading-tight">
-                  MIU Support & Orders
-                </h1>
-                <span className="w-2 h-2 rounded-full bg-emerald-400"></span>
+                <h1 className="font-bold text-sm sm:text-base leading-tight truncate">{title}</h1>
+                {viewerRole === "customer" && <span className="w-2 h-2 rounded-full bg-emerald-400"></span>}
               </div>
-              <p className="text-[11px] text-emerald-100 flex items-center gap-1">
-                <span>online</span>
-                <span>•</span>
-                <span>Official Ugandan Desk 🇺🇬</span>
-              </p>
+              <p className="text-[11px] text-emerald-100 truncate">{subtitle}</p>
             </div>
           </div>
 
@@ -347,64 +336,84 @@ function ChatContent() {
             backgroundSize: "20px 20px",
           }}
         >
-          {/* WhatsApp Security Pill */}
+          {/* Security Pill */}
           <div className="flex justify-center my-2">
             <div className="bg-[#ffeecd] text-[#54656f] text-[11px] px-3 py-1.5 rounded-lg shadow-2xs max-w-xs text-center flex items-center gap-1.5 leading-snug border border-[#f5d99b]">
               <Shield size={14} className="text-[#075e54] shrink-0" />
               <span>
-                Messages and orders are end-to-end encrypted with MIU verified escrow.
+                {viewerRole === "customer"
+                  ? "Your messages go straight to the UG Made admin team."
+                  : "Replies are sent to this customer's UG Made chat."}
               </span>
             </div>
           </div>
 
-          {/* Date separator */}
-          <div className="flex justify-center my-2">
-            <span className="bg-[#ffffff]/80 text-[#54656f] text-[10px] font-bold px-2.5 py-0.5 rounded-md shadow-2xs uppercase tracking-wider backdrop-blur-xs">
-              TODAY
-            </span>
-          </div>
+          {/* Welcome note (customers) */}
+          {viewerRole === "customer" && (
+            <div className="flex w-full justify-start">
+              <div className="relative max-w-[85%] sm:max-w-[75%] rounded-2xl p-2.5 sm:p-3 shadow-2xs bg-[#ffffff] text-[#111b21] rounded-tl-xs">
+                <div className="flex items-center gap-1 text-[11px] font-black text-[#008069] mb-1">
+                  <span>UG Made Agent • Kampala HQ</span>
+                </div>
+                <div className="whitespace-pre-line font-normal break-words text-[13px] sm:text-sm">
+                  👋 Jambo! Welcome to UG Made (Made In Uganda) Live Order &amp; Support Desk. Send us a message or voice note and our team will reply here.
+                </div>
+              </div>
+            </div>
+          )}
+
+          {loadingMessages && (
+            <div className="flex justify-center py-4 text-[#54656f]">
+              <Loader2 size={18} className="animate-spin" />
+            </div>
+          )}
 
           {/* Message List */}
           {messages.map((msg) => {
-            const isUser = msg.sender === "user";
+            const isMine = msg.sender_role === viewerRole;
 
             return (
               <div
                 key={msg.id}
-                className={`flex w-full ${isUser ? "justify-end" : "justify-start"}`}
+                className={`flex w-full ${isMine ? "justify-end" : "justify-start"}`}
               >
                 <div
                   className={`relative max-w-[85%] sm:max-w-[75%] rounded-2xl p-2.5 sm:p-3 shadow-2xs text-xs sm:text-sm leading-relaxed ${
-                    isUser
+                    isMine
                       ? "bg-[#d9fdd3] text-[#111b21] rounded-tr-xs"
                       : "bg-[#ffffff] text-[#111b21] rounded-tl-xs"
                   }`}
                 >
-                  {/* Sender label for support */}
-                  {!isUser && (
+                  {/* Sender label for the other side */}
+                  {!isMine && (
                     <div className="flex items-center gap-1 text-[11px] font-black text-[#008069] mb-1">
-                      <span>MIU Agent • Kampala HQ</span>
+                      <span>{msg.sender_role === "admin" ? "UG Made Agent • Kampala HQ" : title}</span>
                     </div>
                   )}
 
+                  {msg.is_order && (
+                    <div className="text-[10px] font-black uppercase tracking-wider text-[#008069] mb-1">🛒 Order</div>
+                  )}
+
                   {/* Text content with whitespace preserve for order format */}
-                  {msg.text && (
+                  {msg.body && (
                     <div className="whitespace-pre-line font-normal break-words text-[13px] sm:text-sm">
-                      {msg.text}
+                      {msg.body}
                     </div>
                   )}
 
                   {/* Voice Note Bubble */}
-                  {msg.voiceNote && (
+                  {msg.audio_path && (
                     <div className="flex items-center gap-2.5 py-1 min-w-[210px] sm:min-w-[240px]">
                       {/* Play/Pause round button */}
                       <button
-                        onClick={() => togglePlayVoice(msg.id, msg.voiceNote!.duration)}
+                        onClick={() => togglePlayVoice(msg)}
                         className={`w-9 h-9 rounded-full flex items-center justify-center transition shadow-xs shrink-0 ${
                           playingVoiceId === msg.id
                             ? "bg-[#075E54] text-white"
                             : "bg-[#00a884] text-white hover:bg-[#075E54]"
                         }`}
+                        aria-label={playingVoiceId === msg.id ? "Pause voice note" : "Play voice note"}
                       >
                         {playingVoiceId === msg.id ? (
                           <Pause size={17} />
@@ -415,7 +424,7 @@ function ChatContent() {
 
                       {/* Waveform graphic */}
                       <div className="flex-1 flex items-center gap-0.5 h-6">
-                        {msg.voiceNote.audioWaveform.map((height, i) => (
+                        {waveformFor(msg.id).map((height, i) => (
                           <div
                             key={i}
                             className={`w-1 rounded-full transition-all ${
@@ -432,23 +441,32 @@ function ChatContent() {
                       <div className="flex flex-col items-end shrink-0">
                         <Mic size={14} className="text-[#00a884] mb-0.5" />
                         <span className="text-[10px] text-[#667781] font-mono">
-                          {formatTimer(msg.voiceNote.duration)}
+                          {formatTimer(msg.audio_duration || 0)}
                         </span>
                       </div>
                     </div>
                   )}
 
-                  {/* Timestamp & Double Blue Ticks */}
+                  {/* Timestamp & read ticks */}
                   <div className="flex items-center justify-end gap-1 mt-1 text-[10px] text-[#667781] float-right">
-                    <span>{msg.timestamp}</span>
-                    {isUser && (
-                      <CheckCheck size={14} className="text-[#53bdeb] stroke-[2.5]" />
-                    )}
+                    <span>{formatTime(msg.created_at)}</span>
+                    {isMine &&
+                      (msg.read_at ? (
+                        <CheckCheck size={14} className="text-[#53bdeb] stroke-[2.5]" />
+                      ) : (
+                        <Check size={14} className="text-[#8696a0] stroke-[2.5]" />
+                      ))}
                   </div>
                 </div>
               </div>
             );
           })}
+
+          {sendError && (
+            <div className="flex justify-center">
+              <span className="bg-red-50 border border-red-200 text-red-700 text-[11px] px-3 py-1.5 rounded-lg">{sendError}</span>
+            </div>
+          )}
 
           <div ref={messagesEndRef} />
         </div>
@@ -504,67 +522,73 @@ function ChatContent() {
                   className="flex-1 bg-transparent px-2 text-xs sm:text-sm text-gray-900 focus:outline-none"
                 />
 
-                <button
-                  type="button"
-                  onClick={() => {
-                    setInputText((prev) => prev + " [Confirmed Delivery Address: Kampala, Uganda] ");
-                  }}
-                  className="text-gray-500 hover:text-gray-700 p-1"
-                  title="Attach address"
-                >
-                  <Paperclip size={18} />
-                </button>
+                {viewerRole === "customer" && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setInputText((prev) => prev + " [Confirmed Delivery Address: Kampala, Uganda] ");
+                    }}
+                    className="text-gray-500 hover:text-gray-700 p-1"
+                    title="Attach address"
+                  >
+                    <Paperclip size={18} />
+                  </button>
+                )}
               </div>
 
               {/* Dynamic Mic or Send Button */}
               {inputText.trim().length > 0 ? (
                 <button
                   type="submit"
-                  className="w-10 h-10 rounded-full bg-[#00a884] hover:bg-[#075E54] text-white flex items-center justify-center transition shadow-sm shrink-0 active:scale-95"
+                  disabled={sending}
+                  className="w-10 h-10 rounded-full bg-[#00a884] hover:bg-[#075E54] disabled:opacity-60 text-white flex items-center justify-center transition shadow-sm shrink-0 active:scale-95"
                   title="Send Message"
                 >
-                  <Send size={18} />
+                  {sending ? <Loader2 size={18} className="animate-spin" /> : <Send size={18} />}
                 </button>
               ) : (
                 <button
                   type="button"
                   onClick={startRecording}
-                  className="w-10 h-10 rounded-full bg-[#00a884] hover:bg-[#075E54] text-white flex items-center justify-center transition shadow-sm shrink-0 active:scale-95 group"
-                  title="Hold/Tap to record voice note"
+                  disabled={sending}
+                  className="w-10 h-10 rounded-full bg-[#00a884] hover:bg-[#075E54] disabled:opacity-60 text-white flex items-center justify-center transition shadow-sm shrink-0 active:scale-95 group"
+                  title="Tap to record voice note"
                 >
-                  <Mic size={19} className="group-hover:scale-110 transition-transform" />
+                  {sending ? <Loader2 size={18} className="animate-spin" /> : <Mic size={19} className="group-hover:scale-110 transition-transform" />}
                 </button>
               )}
             </form>
           )}
 
-          {/* Quick reply shortcuts */}
-          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pt-2 px-1 text-[11px]">
-            <button
-              onClick={() => setInputText("How do I pay with MTN Mobile Money?")}
-              className="bg-white border border-gray-300 text-gray-700 px-2.5 py-1 rounded-full whitespace-nowrap hover:border-[#00a884] transition"
-            >
-              💳 MTN MoMo
-            </button>
-            <button
-              onClick={() => setInputText("How does Airtel Money escrow work?")}
-              className="bg-white border border-gray-300 text-gray-700 px-2.5 py-1 rounded-full whitespace-nowrap hover:border-[#00a884] transition"
-            >
-              🔴 Airtel Money
-            </button>
-            <button
-              onClick={() => setInputText("How long does delivery take to my district?")}
-              className="bg-white border border-gray-300 text-gray-700 px-2.5 py-1 rounded-full whitespace-nowrap hover:border-[#00a884] transition"
-            >
-              🚚 Delivery Time
-            </button>
-            <button
-              onClick={() => router.push("/cart")}
-              className="bg-white border border-green-600 text-green-700 font-bold px-2.5 py-1 rounded-full whitespace-nowrap hover:bg-green-50 transition"
-            >
-              🛒 View Cart
-            </button>
-          </div>
+          {/* Quick reply shortcuts (customers) */}
+          {viewerRole === "customer" && (
+            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pt-2 px-1 text-[11px]">
+              <button
+                onClick={() => setInputText("How do I pay with MTN Mobile Money?")}
+                className="bg-white border border-gray-300 text-gray-700 px-2.5 py-1 rounded-full whitespace-nowrap hover:border-[#00a884] transition"
+              >
+                💳 MTN MoMo
+              </button>
+              <button
+                onClick={() => setInputText("How does Airtel Money escrow work?")}
+                className="bg-white border border-gray-300 text-gray-700 px-2.5 py-1 rounded-full whitespace-nowrap hover:border-[#00a884] transition"
+              >
+                🔴 Airtel Money
+              </button>
+              <button
+                onClick={() => setInputText("How long does delivery take to my district?")}
+                className="bg-white border border-gray-300 text-gray-700 px-2.5 py-1 rounded-full whitespace-nowrap hover:border-[#00a884] transition"
+              >
+                🚚 Delivery Time
+              </button>
+              <button
+                onClick={() => router.push("/cart")}
+                className="bg-white border border-green-600 text-green-700 font-bold px-2.5 py-1 rounded-full whitespace-nowrap hover:bg-green-50 transition"
+              >
+                🛒 View Cart
+              </button>
+            </div>
+          )}
         </div>
 
       </div>
@@ -574,18 +598,18 @@ function ChatContent() {
         <div className="fixed inset-0 z-50 bg-[#075E54]/95 flex flex-col items-center justify-between py-12 px-6 text-white backdrop-blur-sm animate-in fade-in">
           <div className="text-center">
             <span className="text-xs uppercase tracking-widest text-emerald-300">
-              WhatsApp Audio Call • MIU Escrow
+              WhatsApp Audio Call • UG Made Escrow
             </span>
-            <h3 className="text-2xl font-black mt-2">MIU Customer Support</h3>
+            <h3 className="text-2xl font-black mt-2">{viewerRole === "customer" ? "UG Made Customer Support" : title}</h3>
             <p className="text-emerald-100 text-sm mt-1">
               Connected • {formatTimer(callDuration)}
             </p>
           </div>
 
           <div className="relative w-32 h-32 rounded-full overflow-hidden border-4 border-white/40 shadow-2xl animate-pulse">
-            <Image
-              src="https://i.pinimg.com/736x/c1/cc/02/c1cc02f175e369f50d77444ffef96df7.jpg"
-              alt="MIU Rep"
+            <SafeImage
+              src={AVATAR}
+              alt="UG Made Rep"
               fill
               className="object-cover"
             />
@@ -613,9 +637,147 @@ function ChatContent() {
   );
 }
 
+/** Admin inbox: every customer conversation, newest first */
+function AdminInbox({ onOpen }: { onOpen: (c: Conversation) => void }) {
+  const router = useRouter();
+  const [conversations, setConversations] = useState<Conversation[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const load = useCallback(() => {
+    fetchConversations()
+      .then((list) => {
+        setConversations(list);
+        setError(null);
+      })
+      .catch(() => setError("Couldn't load conversations. Check that the database migration has been run."))
+      .finally(() => setLoading(false));
+  }, []);
+
+  useEffect(() => {
+    load();
+    return subscribeToMessages(null, () => load());
+  }, [load]);
+
+  return (
+    <div className="min-h-screen bg-[#0b141a] sm:bg-gray-100 flex flex-col">
+      <div className="flex-1 w-full max-w-2xl mx-auto flex flex-col bg-white shadow-2xl pb-16 sm:pb-20">
+        <header className="sticky top-0 z-30 bg-[#075E54] text-white px-3 py-3 flex items-center gap-2 shadow-md">
+          <button onClick={() => router.back()} className="p-1 hover:bg-black/15 rounded-full" aria-label="Go back">
+            <ArrowLeft size={20} />
+          </button>
+          <div>
+            <h1 className="font-bold text-base leading-tight">Customer Messages</h1>
+            <p className="text-[11px] text-emerald-100">UG Made Support Inbox • Admin</p>
+          </div>
+        </header>
+
+        {loading ? (
+          <div className="flex justify-center py-10 text-gray-400">
+            <Loader2 size={20} className="animate-spin" />
+          </div>
+        ) : error ? (
+          <p className="text-xs text-red-700 bg-red-50 m-4 p-3 rounded-lg">{error}</p>
+        ) : conversations.length === 0 ? (
+          <p className="text-xs text-gray-500 text-center py-12">No customer messages yet.</p>
+        ) : (
+          <ul className="divide-y divide-gray-100">
+            {conversations.map((c) => (
+              <li key={c.userId}>
+                <button onClick={() => onOpen(c)} className="w-full text-left px-4 py-3 flex items-center gap-3 hover:bg-gray-50">
+                  <div className="w-11 h-11 rounded-full bg-emerald-100 text-emerald-800 flex items-center justify-center font-black shrink-0">
+                    {c.name[0]?.toUpperCase()}
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-sm font-bold text-gray-900 truncate">{c.name}</span>
+                      <span className={`text-[10px] shrink-0 ${c.unread ? "text-[#00a884] font-bold" : "text-gray-400"}`}>
+                        {formatTime(c.lastMessage.created_at)}
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs text-gray-500 truncate">
+                        {c.lastMessage.sender_role === "admin" ? "You: " : ""}
+                        {c.lastMessage.body || "🎙️ Voice note"}
+                      </span>
+                      {c.unread > 0 && (
+                        <span className="min-w-[20px] h-5 px-1.5 rounded-full bg-[#25d366] text-white text-[10px] font-black flex items-center justify-center shrink-0">
+                          {c.unread}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+      <BottomNavigation />
+    </div>
+  );
+}
+
+function ChatContent() {
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const orderParam = searchParams.get("order");
+  const { user, loading, isAdmin } = useAuth();
+  const [openConversation, setOpenConversation] = useState<Conversation | null>(null);
+
+  // Chat requires an account — send guests to sign in / sign up, then back here
+  useEffect(() => {
+    if (loading || user) return;
+    const back = orderParam ? `/chat?order=${encodeURIComponent(orderParam)}` : "/chat";
+    router.replace(`/signin?reason=chat&next=${encodeURIComponent(back)}`);
+  }, [loading, user, orderParam, router]);
+
+  if (loading || !user) {
+    return (
+      <div className="min-h-screen bg-[#efeae2] flex items-center justify-center text-xs text-gray-500">
+        {loading ? "Connecting to UG Made Chat..." : "Redirecting to sign in..."}
+      </div>
+    );
+  }
+
+  if (isAdmin) {
+    if (!openConversation) return <AdminInbox onOpen={setOpenConversation} />;
+    return (
+      <ChatThread
+        key={openConversation.userId}
+        conversationUserId={openConversation.userId}
+        viewerRole="admin"
+        title={openConversation.name}
+        subtitle={openConversation.email || "UG Made customer"}
+        onBack={() => setOpenConversation(null)}
+      />
+    );
+  }
+
+  let orderText: string | null = null;
+  if (orderParam) {
+    try {
+      orderText = decodeURIComponent(orderParam);
+    } catch {
+      orderText = orderParam;
+    }
+  }
+
+  return (
+    <ChatThread
+      conversationUserId={user.id}
+      viewerRole="customer"
+      title="UG Made Support & Orders"
+      subtitle="online • Official Ugandan Desk 🇺🇬"
+      onBack={() => router.back()}
+      orderText={orderText}
+    />
+  );
+}
+
 export default function ChatPage() {
   return (
-    <Suspense fallback={<div className="min-h-screen bg-[#efeae2] flex items-center justify-center text-xs text-gray-500">Connecting to MIU Chat...</div>}>
+    <Suspense fallback={<div className="min-h-screen bg-[#efeae2] flex items-center justify-center text-xs text-gray-500">Connecting to UG Made Chat...</div>}>
       <ChatContent />
     </Suspense>
   );

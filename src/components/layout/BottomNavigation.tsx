@@ -3,12 +3,14 @@
 import React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Home, LayoutGrid, ShoppingCart, MessageCircle, Settings } from "lucide-react";
+import { Home, LayoutGrid, ShoppingCart, MessageCircle, Settings, LogIn, User } from "lucide-react";
 import { useCart } from "@/context/CartContext";
+import { useAuth } from "@/context/AuthContext";
 
 export const BottomNavigation: React.FC = () => {
   const pathname = usePathname();
   const { totalItems } = useCart();
+  const { user, isAdmin } = useAuth();
 
   // Exactly the five required destinations with in-app WhatsApp Chat
   const navItems = [
@@ -38,9 +40,10 @@ export const BottomNavigation: React.FC = () => {
       isActive: pathname.startsWith("/chat"),
     },
     {
-      name: "SETTINGS",
+      // Signed out → Sign In; shoppers → Account; admin keeps Settings
+      name: !user ? "SIGN IN" : isAdmin ? "SETTINGS" : "ACCOUNT",
       href: "/settings",
-      icon: Settings,
+      icon: !user ? LogIn : isAdmin ? Settings : User,
       isActive: pathname === "/settings" || pathname.startsWith("/account"),
     },
   ];

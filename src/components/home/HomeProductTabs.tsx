@@ -1,11 +1,10 @@
 "use client";
 
-import React, { useState, useMemo, useEffect, useCallback } from "react";
-import { TrendingUp, Grid, Zap, Timer, MapPin } from "lucide-react";
+import React, { useState, useMemo, useEffect } from "react";
+import { TrendingUp, Grid, Zap, Timer } from "lucide-react";
 import { Product } from "@/types/marketplace";
 import { ProductCard } from "@/components/product/ProductCard";
 import { AllProductsCatalog } from "@/components/home/AllProductsCatalog";
-import { UGANDA_REGIONS, UGANDAN_DISTRICTS } from "@/lib/data/store";
 
 interface HomeProductTabsProps {
   products: Product[];
@@ -13,96 +12,6 @@ interface HomeProductTabsProps {
 
 export const HomeProductTabs: React.FC<HomeProductTabsProps> = ({ products }) => {
   const [activeTab, setActiveTab] = useState<"trending" | "all" | "discounts">("trending");
-
-  // Region and District state for local manufacturing filter
-  const [selectedRegion, setSelectedRegion] = useState<string>("all");
-  const [selectedDistrict, setSelectedDistrict] = useState<string>("all");
-
-  // Available districts based on selected region
-  const availableDistricts = useMemo(() => {
-    if (selectedRegion === "all") return UGANDAN_DISTRICTS;
-    const regionObj = UGANDA_REGIONS.find((r) => r.name === selectedRegion);
-    return regionObj ? [...regionObj.districts].sort() : UGANDAN_DISTRICTS;
-  }, [selectedRegion]);
-
-  const handleRegionChange = (newRegion: string) => {
-    setSelectedRegion(newRegion);
-    if (newRegion !== "all") {
-      const regionObj = UGANDA_REGIONS.find((r) => r.name === newRegion);
-      if (regionObj && !regionObj.districts.includes(selectedDistrict)) {
-        setSelectedDistrict("all");
-      }
-    }
-  };
-
-  const handleDistrictChange = (newDistrict: string) => {
-    setSelectedDistrict(newDistrict);
-    if (newDistrict !== "all") {
-      const regionObj = UGANDA_REGIONS.find((r) => r.districts.includes(newDistrict));
-      if (regionObj && selectedRegion === "all") {
-        setSelectedRegion(regionObj.name);
-      }
-    }
-  };
-
-  const handleResetLocation = () => {
-    setSelectedRegion("all");
-    setSelectedDistrict("all");
-  };
-
-  // Helper to filter products by district / region with nearby manufacturer fallback
-  const filterByLocation = useCallback((productList: Product[]) => {
-    if (selectedDistrict !== "all") {
-      const target = selectedDistrict.toLowerCase();
-      const direct = productList.filter((p) => {
-        const d = (p.district || "").toLowerCase();
-        const loc = (p.production_location || "").toLowerCase();
-        return d === target || loc.includes(target);
-      });
-      if (direct.length > 0) {
-        return { items: direct, isNearby: false };
-      }
-
-      // Nearby fallback: filter by the district's region
-      const regionObj = UGANDA_REGIONS.find((r) => r.districts.includes(selectedDistrict));
-      if (regionObj) {
-        const nearby = productList.filter((p) => {
-          const d = (p.district || "").toLowerCase();
-          const loc = (p.production_location || "").toLowerCase();
-          return regionObj.districts.some((dist) => {
-            const dl = dist.toLowerCase();
-            return d === dl || loc.includes(dl);
-          });
-        });
-        if (nearby.length > 0) {
-          return { items: nearby, isNearby: true };
-        }
-      }
-
-      // If still none, fallback to all with nearby suggestion notice
-      return { items: productList, isNearby: true };
-    }
-
-    if (selectedRegion !== "all") {
-      const regionObj = UGANDA_REGIONS.find((r) => r.name === selectedRegion);
-      if (regionObj) {
-        const regional = productList.filter((p) => {
-          const d = (p.district || "").toLowerCase();
-          const loc = (p.production_location || "").toLowerCase();
-          return regionObj.districts.some((dist) => {
-            const dl = dist.toLowerCase();
-            return d === dl || loc.includes(dl);
-          });
-        });
-        if (regional.length > 0) {
-          return { items: regional, isNearby: false };
-        }
-      }
-      return { items: productList, isNearby: true };
-    }
-
-    return { items: productList, isNearby: false };
-  }, [selectedRegion, selectedDistrict]);
 
   // Filtered sets
   const allTrending = useMemo(
@@ -112,19 +21,6 @@ export const HomeProductTabs: React.FC<HomeProductTabsProps> = ({ products }) =>
   const allDiscounts = useMemo(
     () => products.filter((p) => p.is_flash_sale || (p.discount_percentage && p.discount_percentage > 0)),
     [products]
-  );
-
-  const trendingResult = useMemo(
-    () => filterByLocation(allTrending),
-    [allTrending, filterByLocation]
-  );
-  const allProductsResult = useMemo(
-    () => filterByLocation(products),
-    [products, filterByLocation]
-  );
-  const discountResult = useMemo(
-    () => filterByLocation(allDiscounts),
-    [allDiscounts, filterByLocation]
   );
 
   // Live countdown timer for discounts
@@ -144,69 +40,6 @@ export const HomeProductTabs: React.FC<HomeProductTabsProps> = ({ products }) =>
 
   return (
     <section className="my-6">
-      {/* ── Small Location Selector below Categories ── */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 p-2.5 sm:px-4 bg-gray-50 border border-gray-200 rounded-xl mb-5 text-xs shadow-2xs">
-        <div className="flex items-center gap-2">
-          <div className="p-1.5 bg-green-100 text-green-800 rounded-lg">
-            <MapPin size={15} />
-          </div>
-          <div className="flex items-center gap-1.5">
-            <span className="font-extrabold text-gray-900 uppercase tracking-tight text-[11px] sm:text-xs">
-              Location:
-            </span>
-            <span className="text-gray-500 hidden sm:inline text-[11px]">
-              Shop products manufactured in your area
-            </span>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-2 flex-wrap sm:flex-nowrap">
-          {/* Region Dropdown */}
-          <div className="flex items-center gap-1">
-            <span className="text-gray-500 font-medium text-[11px]">Region:</span>
-            <select
-              value={selectedRegion}
-              onChange={(e) => handleRegionChange(e.target.value)}
-              className="py-1 px-2.5 bg-white border border-gray-300 rounded-lg text-xs font-semibold text-gray-800 focus:outline-none focus:border-green-700 cursor-pointer"
-            >
-              <option value="all">All Uganda</option>
-              {UGANDA_REGIONS.map((r) => (
-                <option key={r.name} value={r.name}>
-                  {r.name}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          {/* District Dropdown with all Ugandan districts */}
-          <div className="flex items-center gap-1">
-            <span className="text-gray-500 font-medium text-[11px]">District:</span>
-            <select
-              value={selectedDistrict}
-              onChange={(e) => handleDistrictChange(e.target.value)}
-              className="py-1 px-2.5 bg-white border border-gray-300 rounded-lg text-xs font-semibold text-gray-800 focus:outline-none focus:border-green-700 max-w-[150px] sm:max-w-[190px] cursor-pointer"
-            >
-              <option value="all">All Districts</option>
-              {availableDistricts.map((d) => (
-                <option key={d} value={d}>
-                  {d}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          {(selectedRegion !== "all" || selectedDistrict !== "all") && (
-            <button
-              type="button"
-              onClick={handleResetLocation}
-              className="text-[11px] font-bold text-gray-500 hover:text-red-600 transition px-1"
-            >
-              Reset
-            </button>
-          )}
-        </div>
-      </div>
-
       {/* ── Section Tabs Switcher (Clean labels without numbers) ── */}
       <div className="flex items-center gap-1 sm:gap-2 border-b border-gray-200 mb-5 overflow-x-auto no-scrollbar pb-1">
         <button
@@ -249,20 +82,9 @@ export const HomeProductTabs: React.FC<HomeProductTabsProps> = ({ products }) =>
       {/* ── Tab Content ── */}
       {activeTab === "trending" && (
         <div>
-          {/* Nearby Suggestions Banner if district has no direct items */}
-          {trendingResult.isNearby && (selectedDistrict !== "all" || selectedRegion !== "all") && (
-            <div className="mb-4 p-2.5 sm:p-3 bg-amber-50 border border-amber-200 rounded-xl flex items-center gap-2 text-xs text-amber-900">
-              <MapPin size={15} className="text-amber-700 shrink-0" />
-              <span>
-                {selectedDistrict !== "all"
-                  ? `No direct products manufactured in ${selectedDistrict} yet — showing suggested products from nearby Ugandan makers:`
-                  : `Showing suggested authentic products from nearby makers in the ${selectedRegion} region:`}
-              </span>
-            </div>
-          )}
 
           <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-4 gap-2.5 sm:gap-3.5">
-            {trendingResult.items.map((product) => (
+            {allTrending.map((product) => (
               <ProductCard key={product.id} product={product} />
             ))}
           </div>
@@ -271,17 +93,7 @@ export const HomeProductTabs: React.FC<HomeProductTabsProps> = ({ products }) =>
 
       {activeTab === "all" && (
         <div>
-          {allProductsResult.isNearby && (selectedDistrict !== "all" || selectedRegion !== "all") && (
-            <div className="mb-4 p-2.5 sm:p-3 bg-amber-50 border border-amber-200 rounded-xl flex items-center gap-2 text-xs text-amber-900">
-              <MapPin size={15} className="text-amber-700 shrink-0" />
-              <span>
-                {selectedDistrict !== "all"
-                  ? `No direct products manufactured in ${selectedDistrict} yet — showing suggested products from nearby Ugandan makers:`
-                  : `Showing suggested authentic products from nearby makers in the ${selectedRegion} region:`}
-              </span>
-            </div>
-          )}
-          <AllProductsCatalog initialProducts={allProductsResult.items} />
+          <AllProductsCatalog initialProducts={products} />
         </div>
       )}
 
@@ -325,19 +137,9 @@ export const HomeProductTabs: React.FC<HomeProductTabsProps> = ({ products }) =>
             </div>
           </div>
 
-          {discountResult.isNearby && (selectedDistrict !== "all" || selectedRegion !== "all") && (
-            <div className="mb-4 p-2.5 sm:p-3 bg-amber-50 border border-amber-200 rounded-xl flex items-center gap-2 text-xs text-amber-900">
-              <MapPin size={15} className="text-amber-700 shrink-0" />
-              <span>
-                {selectedDistrict !== "all"
-                  ? `No direct products manufactured in ${selectedDistrict} yet — showing suggested products from nearby Ugandan makers:`
-                  : `Showing suggested authentic products from nearby makers in the ${selectedRegion} region:`}
-              </span>
-            </div>
-          )}
 
           <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-4 gap-2.5 sm:gap-3.5">
-            {discountResult.items.map((product) => (
+            {allDiscounts.map((product) => (
               <ProductCard key={product.id} product={product} />
             ))}
           </div>

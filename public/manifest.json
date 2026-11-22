@@ -1,6 +1,6 @@
 {
-  "name": "MIU — Made In Uganda",
-  "short_name": "MIU",
+  "name": "UG Made — Made In Uganda",
+  "short_name": "UG Made",
   "description": "Everything Ugandan, in one digital marketplace.",
   "start_url": "/",
   "display": "standalone",
@@ -11,12 +11,20 @@
     {
       "src": "/icon-192.png",
       "sizes": "192x192",
-      "type": "image/png"
+      "type": "image/png",
+      "purpose": "any"
     },
     {
       "src": "/icon-512.png",
       "sizes": "512x512",
-      "type": "image/png"
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
     }
   ]
 }

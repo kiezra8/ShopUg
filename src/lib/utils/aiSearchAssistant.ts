@@ -1,4 +1,4 @@
-// MIU AI Search & Voice Assistant
+// UG Made AI Search & Voice Assistant
 // Intelligent Multilingual Translation & Speech Processing for Made In Uganda
 
 export interface AITranslationResult {
@@ -21,26 +21,7 @@ export interface AIAudioResult {
   error?: string;
 }
 
-// Local storage key for optional Google Gemini API key
-const GEMINI_KEY_STORAGE = "miu_gemini_api_key";
-
-export function getSavedGeminiKey(): string {
-  if (typeof window === "undefined") return "";
-  return (
-    localStorage.getItem(GEMINI_KEY_STORAGE) ||
-    process.env.NEXT_PUBLIC_GEMINI_API_KEY ||
-    ""
-  );
-}
-
-export function setSavedGeminiKey(key: string): void {
-  if (typeof window === "undefined") return;
-  if (!key.trim()) {
-    localStorage.removeItem(GEMINI_KEY_STORAGE);
-  } else {
-    localStorage.setItem(GEMINI_KEY_STORAGE, key.trim());
-  }
-}
+import { geminiTranslateQuery, hasGemini } from "@/lib/ai/gemini";
 
 // Common phonetic speech-to-text corrections for Ugandan languages
 const PHONETIC_SPEECH_REPLACEMENTS: [RegExp, string][] = [
@@ -115,44 +96,20 @@ export async function translateWithFreeAI(text: string): Promise<AITranslationRe
   // 1. Apply phonetic healing
   const healedText = healVoiceTranscription(cleanInput);
 
-  // 2. If user configured Gemini API key, use Gemini for high precision
-  const geminiKey = getSavedGeminiKey();
-  if (geminiKey) {
+  // 2. Gemini (via the Supabase "ai" Edge Function — key stays on the server)
+  if (hasGemini()) {
     try {
-      const geminiPrompt = `You are a translator for Made In Uganda marketplace. Translate this search query from Ugandan local languages (Luganda, Swahili, Runyankore, Acholi, or Ugandan English) into concise English product search keywords. Strip intent words like "I want" or "looking for".
-Input: "${healedText}"
-Output format: JSON only
-{"translated": "english keywords", "detectedLanguage": "language name"}`;
-
-      const res = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=${geminiKey}`,
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            contents: [{ parts: [{ text: geminiPrompt }] }],
-            generationConfig: { response_mime_type: "application/json", temperature: 0.1 },
-          }),
-        }
-      );
-
-      if (res.ok) {
-        const gData = await res.json();
-        const jsonText = gData?.candidates?.[0]?.content?.parts?.[0]?.text;
-        if (jsonText) {
-          const parsed = JSON.parse(jsonText);
-          if (parsed.translated) {
-            const lang = parsed.detectedLanguage || "AI Translated";
-            return {
-              original: cleanInput,
-              translated: cleanIntentPhrases(parsed.translated) || parsed.translated,
-              detectedLanguage: lang,
-              isLocalLanguage: isNonEnglishLocalLanguage(lang),
-              source: "gemini_ai",
-              matchedCategories: [],
-            };
-          }
-        }
+      const parsed = await geminiTranslateQuery(healedText);
+      if (parsed?.translated) {
+        const lang = parsed.detectedLanguage || "AI Translated";
+        return {
+          original: cleanInput,
+          translated: cleanIntentPhrases(parsed.translated) || parsed.translated,
+          detectedLanguage: lang,
+          isLocalLanguage: isNonEnglishLocalLanguage(lang),
+          source: "gemini_ai",
+          matchedCategories: [],
+        };
       }
     } catch {
       // Fall through to free public endpoints

@@ -1,104 +1,188 @@
 "use client";
 
-import React, { createContext, useContext, useState, useEffect } from "react";
-import { UserProfile, UserRole, Seller } from "@/types/marketplace";
-import { SELLERS } from "@/lib/data/store";
+// UG Made — Authentication backed by Supabase Auth.
+// The user's role comes from public.profiles (set by the database: only the configured
+// admin email gets 'admin'). There are no sellers — the admin manages every product.
+// The admin can switch between Admin and Customer view in the header.
+
+import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
+import type { User } from "@supabase/supabase-js";
+import { UserProfile, UserRole } from "@/types/marketplace";
+import { createClient } from "@/lib/supabase/client";
+
+interface SignUpInput {
+  email: string;
+  password: string;
+  full_name: string;
+  phone?: string;
+}
+
+interface AuthResult {
+  error: string | null;
+  /** Sign-up succeeded but the user must confirm their email first */
+  needsConfirmation?: boolean;
+}
 
 interface AuthContextType {
   user: UserProfile | null;
   role: UserRole;
-  currentSeller: Seller | null;
   switchRole: (role: UserRole) => void;
-  login: (email: string, role?: UserRole) => void;
-  logout: () => void;
+  logout: () => Promise<void>;
   isAuthenticated: boolean;
+  /** True only for the platform administrator account */
+  isAdmin: boolean;
+  /** True until the stored session has been checked */
+  loading: boolean;
+  signIn: (email: string, password: string) => Promise<AuthResult>;
+  signUp: (input: SignUpInput) => Promise<AuthResult>;
+  updateProfile: (patch: Partial<Pick<UserProfile, "full_name" | "phone" | "payment_method" | "payment_phone">>) => Promise<AuthResult>;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
-const AUTH_STORAGE_KEY = "miu_auth_user";
+const MODE_STORAGE_KEY = "miu_role_mode";
+
+function friendlyError(message: string): string {
+  const m = message.toLowerCase();
+  if (m.includes("invalid login")) return "Wrong email or password.";
+  if (m.includes("email not confirmed")) return "Please confirm your email first — check your inbox for the link we sent.";
+  if (m.includes("already registered") || m.includes("already been registered")) return "An account with this email already exists. Sign in instead.";
+  if (m.includes("password")) return message;
+  if (m.includes("fetch")) return "Can't reach the server. Check your internet connection.";
+  return message;
+}
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
-  const [user, setUser] = useState<UserProfile | null>({
-    id: "usr-demo-01",
-    email: "israel.customer@miu.ug",
-    full_name: "Israel Mukasa",
-    phone: "+256 701 445566",
-    role: "customer",
-    created_at: "2024-01-01T00:00:00Z",
-  });
-  const [mounted, setMounted] = useState(false);
+  const supabase = createClient();
+  const [user, setUser] = useState<UserProfile | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [mode, setMode] = useState<UserRole>("customer");
 
-  useEffect(() => {
-    try {
-      const stored = localStorage.getItem(AUTH_STORAGE_KEY);
-      if (stored) {
-        setUser(JSON.parse(stored));
+  const loadProfile = useCallback(
+    async (authUser: User | null) => {
+      if (!authUser) {
+        setUser(null);
+        return;
       }
-    } catch {}
-    setMounted(true);
-  }, []);
+      const { data } = await supabase
+        .from("profiles")
+        .select("id, email, full_name, phone, role, payment_method, payment_phone, created_at")
+        .eq("id", authUser.id)
+        .maybeSingle();
+
+      const profile: UserProfile = {
+        id: authUser.id,
+        email: data?.email || authUser.email || "",
+        full_name: data?.full_name || (authUser.user_metadata?.full_name as string) || (authUser.email || "").split("@")[0],
+        phone: data?.phone || (authUser.user_metadata?.phone as string) || "",
+        role: (data?.role as UserRole) || "customer",
+        payment_method: data?.payment_method || undefined,
+        payment_phone: data?.payment_phone || undefined,
+        created_at: data?.created_at || authUser.created_at,
+      };
+      setUser(profile);
+
+      // Admin lands in admin view unless they last chose customer view
+      let saved: string | null = null;
+      try {
+        saved = localStorage.getItem(MODE_STORAGE_KEY);
+      } catch {
+        // ignore
+      }
+      setMode(profile.role === "admin" && saved !== "customer" ? "admin" : "customer");
+    },
+    [supabase]
+  );
 
   useEffect(() => {
-    if (mounted && user) {
-      try {
-        localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(user));
-      } catch {}
-    }
-  }, [user, mounted]);
+    let active = true;
+    supabase.auth.getSession().then(async ({ data }) => {
+      if (!active) return;
+      await loadProfile(data.session?.user ?? null);
+      if (active) setLoading(false);
+    });
+    const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => {
+      // Defer DB calls out of the auth callback (recommended by supabase-js)
+      setTimeout(() => loadProfile(session?.user ?? null), 0);
+    });
+    return () => {
+      active = false;
+      sub.subscription.unsubscribe();
+    };
+  }, [supabase, loadProfile]);
+
+  const isAdmin = user?.role === "admin";
 
   const switchRole = (newRole: UserRole) => {
-    if (!user) {
-      setUser({
-        id: `usr-${newRole}-demo`,
-        email: `${newRole}@miu.ug`,
-        full_name: newRole === "admin" ? "Platform Administrator" : newRole === "seller" ? "Kato Francis (Mt. Elgon Coffee)" : "Israel Mukasa",
-        phone: "+256 772 123456",
-        role: newRole,
-        created_at: new Date().toISOString(),
-      });
-      return;
-    }
-    setUser({
-      ...user,
-      role: newRole,
-      full_name: newRole === "admin" ? "Platform Administrator" : newRole === "seller" ? "Kato Francis (Mt. Elgon Coffee)" : "Israel Mukasa",
-    });
-  };
-
-  const login = (email: string, role: UserRole = "customer") => {
-    const newUser: UserProfile = {
-      id: `usr-${Date.now()}`,
-      email,
-      full_name: email.split("@")[0].replace(".", " "),
-      phone: "+256 772 000000",
-      role,
-      created_at: new Date().toISOString(),
-    };
-    setUser(newUser);
-  };
-
-  const logout = () => {
-    setUser(null);
+    if (newRole === "admin" && !isAdmin) return;
+    setMode(newRole);
     try {
-      localStorage.removeItem(AUTH_STORAGE_KEY);
-    } catch {}
+      localStorage.setItem(MODE_STORAGE_KEY, newRole);
+    } catch {
+      // ignore
+    }
   };
 
-  const role = user?.role || "customer";
-  // If seller role, default to seller-1 (Mount Elgon Coffee Cooperative)
-  const currentSeller = role === "seller" ? SELLERS[0] : null;
+  const signIn = async (email: string, password: string): Promise<AuthResult> => {
+    const { data, error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
+    if (error) return { error: friendlyError(error.message) };
+    await loadProfile(data.user);
+    return { error: null };
+  };
+
+  const signUp = async ({ email, password, full_name, phone }: SignUpInput): Promise<AuthResult> => {
+    const { data, error } = await supabase.auth.signUp({
+      email: email.trim(),
+      password,
+      options: {
+        data: { full_name: full_name.trim(), phone: phone?.trim() || null },
+        emailRedirectTo: typeof window !== "undefined" ? `${window.location.origin}/settings` : undefined,
+      },
+    });
+    if (error) return { error: friendlyError(error.message) };
+    // Supabase returns a user with no identities when the email is already registered
+    if (data.user && data.user.identities && data.user.identities.length === 0) {
+      return { error: "An account with this email already exists. Sign in instead." };
+    }
+    if (!data.session) return { error: null, needsConfirmation: true };
+    await loadProfile(data.user);
+    return { error: null };
+  };
+
+  const updateProfile: AuthContextType["updateProfile"] = async (patch) => {
+    if (!user) return { error: "Please sign in first." };
+    const { error } = await supabase.from("profiles").update(patch).eq("id", user.id);
+    if (error) return { error: friendlyError(error.message) };
+    setUser({ ...user, ...patch });
+    return { error: null };
+  };
+
+  const logout = async () => {
+    await supabase.auth.signOut();
+    setUser(null);
+    setMode("customer");
+    try {
+      localStorage.removeItem(MODE_STORAGE_KEY);
+    } catch {
+      // ignore
+    }
+  };
+
+  const role: UserRole = mode === "admin" && isAdmin ? "admin" : "customer";
 
   return (
     <AuthContext.Provider
       value={{
         user,
         role,
-        currentSeller,
         switchRole,
-        login,
         logout,
         isAuthenticated: !!user,
+        isAdmin,
+        loading,
+        signIn,
+        signUp,
+        updateProfile,
       }}
     >
       {children}

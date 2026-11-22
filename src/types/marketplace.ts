@@ -1,4 +1,4 @@
-// MIU — Made In Uganda TypeScript Type Definitions
+// UG Made — Made In Uganda TypeScript Type Definitions
 
 export type VerificationStatus = 'pending' | 'approved' | 'rejected' | 'verified_ugandan';
 
@@ -39,7 +39,7 @@ export type OrderStatus =
   | 'delivered' 
   | 'cancelled';
 
-export type UserRole = 'customer' | 'seller' | 'admin';
+export type UserRole = 'customer' | 'admin';
 
 export interface UserProfile {
   id: string;
@@ -48,6 +48,10 @@ export interface UserProfile {
   phone: string;
   avatar_url?: string;
   role: UserRole;
+  /** Preferred payment method saved on the account */
+  payment_method?: PaymentMethod;
+  /** Mobile-money number for MTN MoMo / Airtel Money */
+  payment_phone?: string;
   created_at: string;
 }
 
@@ -81,7 +85,6 @@ export interface Subcategory {
   name: string;
   slug: string;
   description: string;
-  image_url: string;
   display_order: number;
 }
 
@@ -90,7 +93,6 @@ export interface Category {
   name: string;
   slug: string;
   description: string;
-  image_url: string;
   icon_name: string;
   display_order: number;
   subcategories: Subcategory[];
@@ -106,17 +108,26 @@ export interface ProductVariant {
   sku: string;
 }
 
+export type ProductImageAngle = 'front' | 'back' | 'left' | 'right' | 'top' | 'detail' | 'in_use';
+
 export interface ProductImage {
   id: string;
   image_url: string;
   alt_text: string;
   is_primary: boolean;
+  /** Which side of the product this photo shows */
+  angle?: ProductImageAngle;
+  /** Object path in the Supabase product-images bucket (for uploaded photos) */
+  storage_path?: string;
 }
 
 export interface Product {
   id: string;
-  seller_id: string;
+  /** Legacy demo field — products are now managed by the admin, not sellers */
+  seller_id?: string;
   seller?: Seller;
+  /** Name of the company / business that makes the product */
+  manufacturer?: string;
   category_id: string;
   subcategory_id: string;
   category_name?: string;
@@ -144,18 +155,30 @@ export interface Product {
   images: ProductImage[];
   variants?: ProductVariant[];
   specifications: Record<string, string>;
+  /** Wholesale unit price (defaults to 15% below retail) */
+  wholesale_price_ugx?: number;
+  /** Minimum units for wholesale (defaults to 10) */
+  wholesale_min_qty?: number;
+  /** What people call this product in local languages, keyed by language code (lg, sw, nyn, ach…) */
+  local_names?: Record<string, string[]>;
   created_at: string;
 }
 
+/** Home carousel slide (table public.hero_slides, managed by the admin) */
 export interface HeroSlide {
-  id: number;
+  id: string;
   title: string;
   subtitle: string;
-  image_url: string;
-  cta_text: string;
-  cta_link: string;
   badge_text: string;
+  /** Where tapping the slide goes, e.g. /categories/food-beverages (optional) */
+  link_url: string;
+  image_url: string;
+  storage_path?: string;
+  position: number;
+  is_active: boolean;
 }
+
+export type PurchaseType = 'retail' | 'wholesale';
 
 export interface CartItem {
   id: string;
@@ -167,6 +190,8 @@ export interface CartItem {
     pack_size?: string;
   };
   quantity: number;
+  /** Retail (single units) or wholesale (bulk price, minimum quantity) */
+  purchase_type?: PurchaseType;
   unit_price_ugx: number;
   total_price_ugx: number;
 }

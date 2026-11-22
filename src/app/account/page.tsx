@@ -3,6 +3,7 @@
 import React, { useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
+import { SafeImage } from "@/components/ui/SafeImage";
 import { 
   User, 
   Package, 
@@ -93,7 +94,7 @@ export default function AccountPage() {
               </h1>
               <p className="text-xs text-gray-500">{user?.email} • {user?.phone}</p>
               <span className="inline-block mt-1 text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 bg-emerald-100 text-emerald-800 rounded-full">
-                MIU Verified Buyer
+                UG Made Verified Buyer
               </span>
             </div>
           </div>
@@ -162,7 +163,7 @@ export default function AccountPage() {
                         <div key={item.id} className="flex items-center justify-between text-xs pt-2 first:pt-0">
                           <div className="flex items-center gap-2.5">
                             <div className="relative w-10 h-10 rounded-lg overflow-hidden bg-gray-100 shrink-0">
-                              <Image
+                              <SafeImage
                                 src={item.product_image}
                                 alt={item.product_name}
                                 fill
@@ -173,7 +174,7 @@ export default function AccountPage() {
                             <div>
                               <p className="font-bold text-gray-900 truncate max-w-xs">{item.product_name}</p>
                               <p className="text-[10px] text-gray-400">
-                                Vendor: {item.seller_name} • Qty: {item.quantity}
+                                Manufacturer: {item.seller_name} • Qty: {item.quantity}
                               </p>
                             </div>
                           </div>

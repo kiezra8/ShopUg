@@ -1,19 +1,26 @@
 "use client";
 
-import React, { useState, useEffect, useRef, useCallback } from "react";
-import { 
-  Mic, 
-  MicOff, 
-  X, 
-  Sparkles, 
-  AlertCircle, 
-  ArrowRight, 
-  RotateCcw
-} from "lucide-react";
-import { 
-  translateWithFreeAI, 
-  AITranslationResult 
-} from "@/lib/utils/aiSearchAssistant";
+// UG Made Voice Search — speak a product in any Ugandan language.
+//
+// Two ways of hearing the user:
+//  • Sunbird AI speech-to-text (real Luganda, Runyankore, Acholi, Ateso, Lugbara, Swahili, English
+//    recognition) — used automatically when a Sunbird key is saved in Settings.
+//  • The browser's speech engine — tries the chosen language first and, if the browser doesn't
+//    support it, listens with the closest-sounding language (Swahili for Bantu languages).
+// Either way the words are matched phonetically against each product's local names, so
+// "engatto" still finds shoes even when the browser writes "in gatto".
+
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import Link from "next/link";
+import { Mic, Square, X, Sparkles, AlertCircle, ArrowRight, RotateCcw, Loader2 } from "lucide-react";
+import { useLanguage } from "@/context/LanguageContext";
+import { APP_LANGUAGES, getLanguage } from "@/lib/i18n/languages";
+import { getSavedSunbirdKey, sunbirdSpeechToText, translateToEnglish } from "@/lib/i18n/translator";
+import { geminiTranscribeSearch, hasGemini } from "@/lib/ai/gemini";
+import { translateWithFreeAI, cleanIntentPhrases, healVoiceTranscription } from "@/lib/utils/aiSearchAssistant";
+import { searchProducts, LocalMatch } from "@/lib/utils/localSearch";
+import { useProducts } from "@/context/ProductsContext";
+import { productHref } from "@/lib/utils/links";
 
 interface VoiceSearchModalProps {
   isOpen: boolean;
@@ -21,449 +28,501 @@ interface VoiceSearchModalProps {
   onSearch: (finalQuery: string, originalQuery: string) => void;
 }
 
-// Available language choices for the speech engine
-const LANGUAGE_OPTIONS = [
-  { id: "auto", label: "Auto (Uganda / Luganda / Any)", code: "" },
-  { id: "sw", label: "Swahili (Kiswahili)", code: "sw-KE" },
-  { id: "en", label: "English", code: "en-US" },
-];
+type Phase = "idle" | "listening" | "processing" | "done";
 
-export const VoiceSearchModal: React.FC<VoiceSearchModalProps> = ({
-  isOpen,
-  onClose,
-  onSearch,
-}) => {
-  const [isListening, setIsListening] = useState(false);
+const EXAMPLES: Record<string, string[]> = {
+  lg: ["Engatto", "Emmwanyi", "Omubisi gw'enjuki", "Ekibbo"],
+  sw: ["Viatu", "Kahawa", "Asali", "Kikapu"],
+  nyn: ["Omwani", "Obwoki", "Ekitabo"],
+  ach: ["Mo kic", "Moo yaa"],
+  en: ["Leather shoes", "Coffee", "Honey", "Woven basket"],
+};
+
+function getSpeechRecognition(): any {
+  if (typeof window === "undefined") return null;
+  return (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition || null;
+}
+
+export const VoiceSearchModal: React.FC<VoiceSearchModalProps> = ({ isOpen, onClose, onSearch }) => {
+  const { language: appLanguage } = useLanguage();
+  const { products } = useProducts();
+  const [langCode, setLangCode] = useState(appLanguage.code);
+  const lang = getLanguage(langCode);
+
+  const [phase, setPhase] = useState<Phase>("idle");
   const [transcript, setTranscript] = useState("");
-  const [translationResult, setTranslationResult] = useState<AITranslationResult | null>(null);
-  const [isTranslating, setIsTranslating] = useState(false);
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [selectedLanguage, setSelectedLanguage] = useState<"auto" | "sw" | "en">("auto");
-  const [isSupported, setIsSupported] = useState(true);
+  const [englishQuery, setEnglishQuery] = useState("");
+  const [matches, setMatches] = useState<LocalMatch[]>([]);
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [level, setLevel] = useState(0);
 
   const recognitionRef = useRef<any>(null);
-  const speechAccumulatedRef = useRef<string>("");
-  const silenceTimerRef = useRef<NodeJS.Timeout | null>(null);
-  const autoSubmitTimerRef = useRef<NodeJS.Timeout | null>(null);
+  const recorderRef = useRef<MediaRecorder | null>(null);
+  const streamRef = useRef<MediaStream | null>(null);
+  const audioCtxRef = useRef<AudioContext | null>(null);
+  const rafRef = useRef<number | null>(null);
+  const silenceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const autoSubmitRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const speechRef = useRef("");
+  const alternativesRef = useRef("");
+  const finishRef = useRef<(() => void) | null>(null);
 
-  // Stop listening cleanly
-  const stopListening = useCallback(() => {
-    if (silenceTimerRef.current) {
-      clearTimeout(silenceTimerRef.current);
-      silenceTimerRef.current = null;
-    }
-    if (recognitionRef.current) {
-      try {
-        recognitionRef.current.stop();
-      } catch {
-        // ignore
-      }
-    }
-    setIsListening(false);
+  // Which engine hears the user: Sunbird (Ugandan ASR) → Gemini (audio AI) → browser speech engine
+  const aiEngine: "sunbird" | "gemini" | null =
+    lang.sunbird && getSavedSunbirdKey() ? "sunbird" : hasGemini() ? "gemini" : null;
+
+  // Follow the app language when the modal opens
+  useEffect(() => {
+    if (isOpen) setLangCode(appLanguage.code);
+  }, [isOpen, appLanguage.code]);
+
+  const clearTimers = () => {
+    if (silenceTimerRef.current) clearTimeout(silenceTimerRef.current);
+    if (autoSubmitRef.current) clearTimeout(autoSubmitRef.current);
+    silenceTimerRef.current = null;
+    autoSubmitRef.current = null;
+  };
+
+  const releaseAudio = useCallback(() => {
+    if (rafRef.current) cancelAnimationFrame(rafRef.current);
+    rafRef.current = null;
+    streamRef.current?.getTracks().forEach((t) => t.stop());
+    streamRef.current = null;
+    audioCtxRef.current?.close().catch(() => {});
+    audioCtxRef.current = null;
+    setLevel(0);
   }, []);
 
-  // Process final speech text through Free AI Translation
-  const processAndSubmit = useCallback(async (textToProcess: string) => {
-    if (!textToProcess.trim()) return;
-    setIsTranslating(true);
-
+  const stopEverything = useCallback(() => {
+    clearTimers();
     try {
-      const res = await translateWithFreeAI(textToProcess.trim());
-      setTranslationResult(res);
-      setIsTranslating(false);
-
-      // Auto-submit after 1.2s preview so user sees what was recognized and translated
-      autoSubmitTimerRef.current = setTimeout(() => {
-        const queryToSearch = res.translated || textToProcess.trim();
-        onSearch(queryToSearch, textToProcess.trim());
-        onClose();
-      }, 1200);
+      recognitionRef.current?.abort();
     } catch {
-      setIsTranslating(false);
-      onSearch(textToProcess.trim(), textToProcess.trim());
-      onClose();
+      // ignore
     }
-  }, [onSearch, onClose]);
-
-  // Start Speech Recognition
-  const startListening = useCallback(() => {
-    if (autoSubmitTimerRef.current) {
-      clearTimeout(autoSubmitTimerRef.current);
-      autoSubmitTimerRef.current = null;
+    recognitionRef.current = null;
+    finishRef.current = null;
+    if (recorderRef.current && recorderRef.current.state !== "inactive") {
+      recorderRef.current.onstop = null;
+      recorderRef.current.stop();
     }
-    if (silenceTimerRef.current) {
-      clearTimeout(silenceTimerRef.current);
-      silenceTimerRef.current = null;
-    }
+    recorderRef.current = null;
+    releaseAudio();
+  }, [releaseAudio]);
 
-    setErrorMessage(null);
-    setTranscript("");
-    speechAccumulatedRef.current = "";
-    setTranslationResult(null);
-    setIsTranslating(false);
+  /** Turn what we heard into product matches + an English query */
+  const processSpeech = useCallback(
+    async (raw: string, alternatives = "", presetEnglish = "") => {
+      const heard = raw.trim();
+      if (!heard) {
+        setPhase("idle");
+        setError("We didn't catch any words. Tap the microphone and say the product name.");
+        return;
+      }
+      setPhase("processing");
+      setTranscript(heard);
 
-    if (typeof window === "undefined") return;
+      const healed = healVoiceTranscription(heard);
+      let english = cleanIntentPhrases(presetEnglish);
+      if (english) {
+        // already translated by the AI that transcribed the audio
+      } else if (lang.code === "en") {
+        english = cleanIntentPhrases(healed);
+      } else {
+        const viaProvider = await translateToEnglish(healed, lang.code).catch(() => null);
+        english = viaProvider ? cleanIntentPhrases(viaProvider) : "";
+        if (!english) {
+          const ai = await translateWithFreeAI(healed).catch(() => null);
+          english = ai?.translated || "";
+        }
+      }
 
-    const SpeechRecognition =
-      (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+      const found = searchProducts(products, `${heard} ${healed} ${alternatives}`, english).slice(0, 3);
+      setEnglishQuery(english);
+      setMatches(found);
+      setPhase("done");
 
-    if (!SpeechRecognition) {
-      setIsSupported(false);
-      setErrorMessage(
-        "Voice speech recognition is not supported in this browser. Please use Google Chrome, Microsoft Edge, or Safari."
-      );
-      return;
-    }
+      // With direct matches, let the shopper pick one; otherwise go straight to results
+      if (!found.length) {
+        autoSubmitRef.current = setTimeout(() => {
+          onSearch(english || heard, heard);
+          onClose();
+        }, 1600);
+      }
+    },
+    [lang.code, onSearch, onClose, products]
+  );
 
-    try {
-      // Abort previous instance if any
-      if (recognitionRef.current) {
+  /** Mic level meter + silence detection (used for AI recording) */
+  const monitorLevel = useCallback(
+    (stream: MediaStream, onSilence: () => void) => {
+      try {
+        const Ctx = window.AudioContext || (window as any).webkitAudioContext;
+        const ctx: AudioContext = new Ctx();
+        audioCtxRef.current = ctx;
+        const analyser = ctx.createAnalyser();
+        analyser.fftSize = 512;
+        ctx.createMediaStreamSource(stream).connect(analyser);
+        const data = new Uint8Array(analyser.fftSize);
+        let heardVoice = false;
+        let quietSince = performance.now();
+        const startedAt = performance.now();
+
+        const tick = () => {
+          analyser.getByteTimeDomainData(data);
+          let sum = 0;
+          for (let i = 0; i < data.length; i++) sum += Math.abs(data[i] - 128);
+          const lvl = Math.min(1, sum / data.length / 20);
+          setLevel(lvl);
+          const now = performance.now();
+          if (lvl > 0.12) {
+            heardVoice = true;
+            quietSince = now;
+          }
+          if ((heardVoice && now - quietSince > 1600) || now - startedAt > 12000) {
+            onSilence();
+            return;
+          }
+          rafRef.current = requestAnimationFrame(tick);
+        };
+        tick();
+      } catch {
+        // no analyser — user taps stop instead
+      }
+    },
+    []
+  );
+
+  const startAiRecording = useCallback(async (engine: "sunbird" | "gemini") => {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    streamRef.current = stream;
+    const recorder = new MediaRecorder(stream);
+    recorderRef.current = recorder;
+    const chunks: Blob[] = [];
+    recorder.ondataavailable = (e) => e.data.size && chunks.push(e.data);
+    recorder.onstop = async () => {
+      releaseAudio();
+      setPhase("processing");
+      const blob = new Blob(chunks, { type: recorder.mimeType || "audio/webm" });
+      const engineName = engine === "sunbird" ? "Sunbird AI" : "the AI";
+      try {
+        if (engine === "sunbird") {
+          const text = await sunbirdSpeechToText(blob, lang.code);
+          if (text) return processSpeech(text);
+        } else {
+          const res = await geminiTranscribeSearch(blob, lang.name);
+          if (res?.transcript?.trim()) return processSpeech(res.transcript, "", res.english_query || "");
+        }
+        setPhase("idle");
+        setError(`${engineName} couldn't understand that recording. Please try again a little closer to the mic.`);
+      } catch {
+        setPhase("idle");
+        setError(`Couldn't reach ${engineName}. Check your internet connection and try again.`);
+      }
+    };
+    recorder.start();
+    setPhase("listening");
+    monitorLevel(stream, () => recorder.state !== "inactive" && recorder.stop());
+  }, [lang.code, lang.name, monitorLevel, processSpeech, releaseAudio]);
+
+  const startBrowserRecognition = useCallback(
+    (locale: string, isFallback: boolean) => {
+      const SR = getSpeechRecognition();
+      if (!SR) {
+        setError("Voice search needs Chrome, Edge or Safari. You can also type the word in the search bar.");
+        setPhase("idle");
+        return;
+      }
+      const recognition = new SR();
+      recognitionRef.current = recognition;
+      recognition.lang = locale;
+      recognition.continuous = true;
+      recognition.interimResults = true;
+      recognition.maxAlternatives = 3;
+      let finished = false;
+      const isCurrent = () => recognitionRef.current === recognition;
+
+      const finish = () => {
+        if (finished || !isCurrent()) return;
+        finished = true;
+        clearTimers();
         try {
-          recognitionRef.current.abort();
+          recognition.stop();
         } catch {
           // ignore
         }
-      }
-
-      const recognition = new SpeechRecognition();
-      recognitionRef.current = recognition;
-      recognition.continuous = true; // Continuous listening so pauses between words don't prematurely abort
-      recognition.interimResults = true;
-      recognition.maxAlternatives = 1;
-
-      // Set language code
-      const selectedOption = LANGUAGE_OPTIONS.find((l) => l.id === selectedLanguage);
-      if (selectedOption && selectedOption.code) {
-        recognition.lang = selectedOption.code;
-      } else {
-        // Auto / Uganda locale fallback
-        recognition.lang = navigator.language || "en-US";
-      }
-
-      recognition.onstart = () => {
-        setIsListening(true);
-        setErrorMessage(null);
+        processSpeech(speechRef.current, alternativesRef.current);
       };
+      finishRef.current = finish;
 
+      recognition.onstart = () => setPhase("listening");
       recognition.onresult = (event: any) => {
-        let fullSpeech = "";
-
-        for (let i = 0; i < event.results.length; ++i) {
-          fullSpeech += event.results[i][0].transcript + " ";
+        if (!isCurrent()) return;
+        const best: string[] = [];
+        const alts: string[] = [];
+        for (let i = 0; i < event.results.length; i++) {
+          const res = event.results[i];
+          best.push(res[0]?.transcript || "");
+          // keep the other guesses too — they improve local-word matching
+          for (let a = 1; a < res.length; a++) if (res[a]?.transcript) alts.push(res[a].transcript);
         }
-
-        const current = fullSpeech.trim();
-        if (current) {
-          speechAccumulatedRef.current = current;
-          setTranscript(current);
-        }
-
-        // Reset silence timer on every speech event:
-        // Automatically finishes when the speaker pauses naturally for 1.6 seconds
-        if (silenceTimerRef.current) {
-          clearTimeout(silenceTimerRef.current);
-        }
-        silenceTimerRef.current = setTimeout(() => {
-          stopListening();
-          if (speechAccumulatedRef.current) {
-            processAndSubmit(speechAccumulatedRef.current);
-          }
-        }, 1600);
+        speechRef.current = best.join(" ").trim();
+        alternativesRef.current = alts.join(" ");
+        setTranscript(speechRef.current);
+        setLevel(0.6 + Math.random() * 0.4);
+        if (silenceTimerRef.current) clearTimeout(silenceTimerRef.current);
+        silenceTimerRef.current = setTimeout(finish, 1500);
       };
-
       recognition.onerror = (event: any) => {
-        console.warn("Speech recognition notice:", event.error);
-        setIsListening(false);
-
-        if (event.error === "no-speech") {
-          // If already captured speech, ignore no-speech error
-          if (speechAccumulatedRef.current) {
-            processAndSubmit(speechAccumulatedRef.current);
-            return;
-          }
-          setErrorMessage("No voice was detected. Please tap the microphone and speak clearly.");
-        } else if (event.error === "not-allowed" || event.error === "service-not-allowed") {
-          setErrorMessage(
-            "Microphone access was denied. Please allow microphone permissions in your browser URL bar."
+        if (!isCurrent() || finished) return;
+        if (event.error === "language-not-supported" && !isFallback) {
+          finished = true;
+          setNotice(
+            `Your browser can't recognise ${lang.name} directly, so we're listening for its sounds and matching ${lang.name} product names.`
           );
-        } else if (event.error === "audio-capture") {
-          setErrorMessage("No microphone was detected. Please check that your microphone is plugged in.");
-        } else if (event.error === "network") {
-          setErrorMessage("Network connection issue with speech service. Please check your internet connection.");
-        } else {
-          setErrorMessage("Speech recognition encountered an issue. Tap the microphone to try again.");
+          startBrowserRecognition(lang.speechFallback, true);
+          return;
         }
+        if (event.error === "no-speech" && speechRef.current) return finish();
+        if (event.error === "aborted") return;
+        finished = true;
+        setPhase("idle");
+        setError(
+          event.error === "not-allowed" || event.error === "service-not-allowed"
+            ? "Microphone access was blocked. Allow the microphone in your browser's address bar and try again."
+            : event.error === "no-speech"
+            ? "No voice was detected. Tap the microphone and say the product name."
+            : event.error === "network"
+            ? "Voice search needs an internet connection. Check your data or Wi-Fi."
+            : "Voice search hit a problem. Tap the microphone to try again."
+        );
       };
-
       recognition.onend = () => {
-        setIsListening(false);
+        if (!isCurrent() || finished) return;
+        if (speechRef.current) finish();
+        else setPhase((p) => (p === "listening" ? "idle" : p));
       };
+      try {
+        recognition.start();
+      } catch {
+        setPhase("idle");
+        setError("Couldn't start the microphone. Tap to try again.");
+      }
+    },
+    [lang.name, lang.speechFallback, processSpeech]
+  );
 
-      recognition.start();
-    } catch (err: any) {
-      console.error("Speech recognition startup error:", err);
-      setIsListening(false);
-      setErrorMessage("Could not start microphone. Tap to try again.");
+  const startListening = useCallback(async () => {
+    stopEverything();
+    setError(null);
+    setNotice(null);
+    setTranscript("");
+    setEnglishQuery("");
+    setMatches([]);
+    speechRef.current = "";
+    alternativesRef.current = "";
+
+    if (aiEngine && typeof MediaRecorder !== "undefined") {
+      try {
+        await startAiRecording(aiEngine);
+        return;
+      } catch {
+        setNotice("Couldn't record audio for the AI — using your browser's speech engine instead.");
+      }
     }
-  }, [selectedLanguage, processAndSubmit, stopListening]);
+    startBrowserRecognition(lang.speech, false);
+  }, [aiEngine, lang.speech, startBrowserRecognition, startAiRecording, stopEverything]);
 
-  // Handle open / close lifecycle
+  const finishNow = () => {
+    if (recorderRef.current && recorderRef.current.state !== "inactive") {
+      recorderRef.current.stop();
+      return;
+    }
+    finishRef.current?.();
+  };
+
+  // Open → start listening; close / language change → clean up
   useEffect(() => {
-    if (isOpen) {
-      const timer = setTimeout(() => {
-        startListening();
-      }, 250);
-      return () => clearTimeout(timer);
-    } else {
-      stopListening();
-      if (autoSubmitTimerRef.current) {
-        clearTimeout(autoSubmitTimerRef.current);
-        autoSubmitTimerRef.current = null;
-      }
-      if (silenceTimerRef.current) {
-        clearTimeout(silenceTimerRef.current);
-        silenceTimerRef.current = null;
-      }
+    if (!isOpen) {
+      stopEverything();
+      setPhase("idle");
       setTranscript("");
-      speechAccumulatedRef.current = "";
-      setTranslationResult(null);
-      setErrorMessage(null);
-      setIsTranslating(false);
+      setMatches([]);
+      setError(null);
+      setNotice(null);
+      return;
     }
+    const t = setTimeout(startListening, 250);
     return () => {
-      stopListening();
-      if (autoSubmitTimerRef.current) {
-        clearTimeout(autoSubmitTimerRef.current);
-      }
-      if (silenceTimerRef.current) {
-        clearTimeout(silenceTimerRef.current);
-      }
+      clearTimeout(t);
+      stopEverything();
     };
-  }, [isOpen, selectedLanguage]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [isOpen, langCode]);
+
+  const examples = useMemo(() => EXAMPLES[lang.code] || EXAMPLES.lg, [lang.code]);
 
   if (!isOpen) return null;
 
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/60 backdrop-blur-xs animate-fadeIn">
-      <div className="relative w-full max-w-md bg-white rounded-2xl shadow-2xl overflow-hidden border border-gray-100 flex flex-col">
-        {/* Header */}
-        <div className="flex items-center justify-between px-5 py-3.5 border-b border-gray-100 bg-gray-50/70">
-          <div className="flex items-center gap-2">
-            <div className="p-1.5 bg-green-100 text-green-800 rounded-lg">
-              <Sparkles size={16} />
-            </div>
-            <div>
-              <h3 className="text-sm sm:text-base font-black text-gray-900 tracking-tight flex items-center gap-1.5">
-                Voice Search
-                <span className="text-[10px] bg-green-700 text-white font-bold px-1.5 py-0.2 rounded-full uppercase">
-                  AI Powered
-                </span>
-              </h3>
-              <p className="text-[11px] text-gray-500">
-                Speaks &amp; understands Luganda, Swahili, and English
-              </p>
-            </div>
-          </div>
+  const listening = phase === "listening";
+  const processing = phase === "processing";
 
-          <button
-            onClick={onClose}
-            className="p-1.5 text-gray-400 hover:text-gray-700 hover:bg-gray-100 rounded-lg transition"
-            aria-label="Close"
-          >
+  return (
+    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center sm:p-4 bg-black/60">
+      <div className="relative w-full sm:max-w-md bg-white rounded-t-2xl sm:rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[92vh]">
+        {/* Header */}
+        <div className="flex items-center justify-between px-5 py-3.5 border-b border-gray-100">
+          <div>
+            <h3 className="text-base font-black text-gray-900">Voice search</h3>
+            <p className="text-[11px] text-gray-500">Say the product name in your language</p>
+          </div>
+          <button onClick={onClose} className="p-1.5 text-gray-400 hover:text-gray-700 hover:bg-gray-100 rounded-lg" aria-label="Close">
             <X size={18} />
           </button>
         </div>
 
-        {/* Language selector chips */}
-        <div className="flex items-center justify-center gap-1.5 p-2.5 bg-gray-50 border-b border-gray-100 overflow-x-auto">
-          {LANGUAGE_OPTIONS.map((opt) => (
+        {/* Language chips */}
+        <div className="flex gap-1.5 px-4 py-2.5 bg-gray-50 border-b border-gray-100 overflow-x-auto no-scrollbar" translate="no">
+          {APP_LANGUAGES.map((l) => (
             <button
-              key={opt.id}
-              onClick={() => setSelectedLanguage(opt.id as any)}
-              className={`text-xs px-3 py-1 rounded-full font-bold transition whitespace-nowrap ${
-                selectedLanguage === opt.id
-                  ? "bg-green-700 text-white shadow-xs"
-                  : "bg-white text-gray-700 border border-gray-200 hover:bg-gray-100"
+              key={l.code}
+              onClick={() => setLangCode(l.code)}
+              className={`text-xs px-3 py-1 rounded-full font-bold whitespace-nowrap transition ${
+                l.code === langCode ? "bg-emerald-700 text-white" : "bg-white text-gray-700 border border-gray-200 hover:bg-gray-100"
               }`}
             >
-              {opt.label}
+              {l.nativeName}
             </button>
           ))}
         </div>
 
-        {/* Voice Capture Content Area */}
-        <div className="p-6 flex flex-col items-center justify-center text-center min-h-[230px]">
-          {/* Animated Microphone Icon with Pulsing Rings */}
-          <div className="relative mb-5 flex flex-col items-center">
-            {/* Dynamic CSS Pulse Rings */}
-            {isListening && (
-              <>
-                <span className="absolute -inset-3 rounded-full bg-red-500/25 animate-ping" />
-                <span className="absolute -inset-6 rounded-full bg-red-500/15 animate-pulse" />
-              </>
+        <div className="p-5 flex flex-col items-center text-center overflow-y-auto">
+          {/* Mic button with live level ring */}
+          <div className="relative my-3">
+            {listening && (
+              <span
+                className="absolute inset-0 rounded-full bg-red-500/25 transition-transform duration-100"
+                style={{ transform: `scale(${1.15 + level * 0.6})` }}
+              />
             )}
-
             <button
-              onClick={isListening ? stopListening : startListening}
-              className={`relative z-10 w-22 h-22 rounded-full flex flex-col items-center justify-center shadow-xl transition-all duration-300 ${
-                isListening
-                  ? "bg-red-600 hover:bg-red-700 text-white scale-105 ring-4 ring-red-200"
-                  : isTranslating
-                  ? "bg-amber-600 text-white animate-pulse"
-                  : "bg-green-700 hover:bg-green-800 text-white hover:scale-105 ring-4 ring-green-100"
+              onClick={listening ? finishNow : processing ? undefined : startListening}
+              disabled={processing}
+              className={`relative z-10 w-20 h-20 rounded-full flex items-center justify-center text-white shadow-xl transition ${
+                listening ? "bg-red-600 hover:bg-red-700" : processing ? "bg-amber-500" : "bg-emerald-700 hover:bg-emerald-800"
               }`}
-              title={isListening ? "Tap when finished speaking" : "Tap to speak"}
+              aria-label={listening ? "Stop listening" : "Start listening"}
             >
-              {isListening ? (
-                <>
-                  <Mic size={34} className="animate-pulse" />
-                  <span className="text-[10px] font-black uppercase tracking-tight mt-1">Tap Done</span>
-                </>
-              ) : isTranslating ? (
-                <>
-                  <Sparkles size={30} className="animate-spin" />
-                  <span className="text-[10px] font-bold mt-1">Translating</span>
-                </>
-              ) : (
-                <>
-                  <MicOff size={30} />
-                  <span className="text-[10px] font-bold mt-1">Tap Speak</span>
-                </>
-              )}
+              {listening ? <Square size={26} className="fill-current" /> : processing ? <Loader2 size={30} className="animate-spin" /> : <Mic size={32} />}
             </button>
-
-            {/* Simulated Animated Sound Bars */}
-            {isListening && (
-              <div className="flex items-center gap-1 mt-3 h-4">
-                <span className="w-1 bg-red-600 rounded-full animate-[pulse_0.6s_ease-in-out_infinite] h-3" />
-                <span className="w-1 bg-red-600 rounded-full animate-[pulse_0.4s_ease-in-out_infinite] h-4" />
-                <span className="w-1 bg-red-600 rounded-full animate-[pulse_0.7s_ease-in-out_infinite] h-2" />
-                <span className="w-1 bg-red-600 rounded-full animate-[pulse_0.5s_ease-in-out_infinite] h-4" />
-                <span className="w-1 bg-red-600 rounded-full animate-[pulse_0.6s_ease-in-out_infinite] h-3" />
-              </div>
-            )}
           </div>
 
-          {/* Status Label */}
-          <div className="mb-3">
-            {isListening ? (
-              <p className="text-sm font-bold text-gray-900 flex items-center justify-center gap-1.5">
-                <span className="w-2.5 h-2.5 rounded-full bg-red-600 animate-ping inline-block" />
-                Listening... Speak naturally now
-              </p>
-            ) : isTranslating ? (
-              <p className="text-sm font-bold text-amber-800 flex items-center justify-center gap-1.5">
-                <Sparkles size={16} className="text-amber-600 animate-spin" />
-                Translating to English marketplace search...
-              </p>
-            ) : (
-              <p className="text-sm font-medium text-gray-500">
-                {transcript ? "Speech captured! Tap Search or speak again." : "Tap the microphone to search with your voice"}
-              </p>
-            )}
-          </div>
+          <p className="text-sm font-bold text-gray-900 mb-1">
+            {listening
+              ? `Listening in ${lang.name}… tap to finish`
+              : processing
+              ? "Finding products…"
+              : phase === "done"
+              ? "Here's what we found"
+              : "Tap the microphone and speak"}
+          </p>
+          <p className="text-[11px] text-gray-500 mb-3">
+            {aiEngine === "sunbird"
+              ? "Recognised by Sunbird AI (Ugandan speech model)"
+              : aiEngine === "gemini"
+              ? "Recognised by Google Gemini AI · understands Ugandan languages"
+              : "Recognised by your browser · local words matched by UG Made"}
+          </p>
 
-          {/* Live Transcript Display Box */}
+          {notice && <p className="w-full text-[11px] bg-amber-50 border border-amber-200 text-amber-900 rounded-lg px-3 py-2 mb-3 text-left">{notice}</p>}
+
           {transcript ? (
-            <div className="w-full bg-gray-50 border border-gray-200 rounded-xl p-3.5 mb-2 text-left shadow-2xs">
-              <div className="text-[10px] font-extrabold text-gray-400 uppercase tracking-wider mb-1">
-                You Said:
-              </div>
-              <p className="text-sm font-bold text-gray-900 break-words leading-relaxed">
-                &ldquo;{transcript}&rdquo;
-              </p>
-
-              {/* Automatic AI Translation Preview */}
-              {translationResult && (
-                <div className="mt-2.5 pt-2 border-t border-gray-200 flex items-start gap-2 bg-green-50/90 p-2.5 rounded-lg text-xs text-green-950">
-                  <Sparkles size={15} className="text-green-700 shrink-0 mt-0.5" />
-                  <div>
-                    <span className="font-extrabold text-green-900">
-                      {translationResult.isLocalLanguage
-                        ? `AI Translated (${translationResult.detectedLanguage}):`
-                        : "Search Keywords:"}
-                    </span>
-                    <p className="font-black text-sm text-green-950 mt-0.5">
-                      &ldquo;{translationResult.translated}&rdquo;
-                    </p>
-                  </div>
-                </div>
+            <div className="w-full bg-gray-50 border border-gray-200 rounded-xl p-3.5 text-left">
+              <div className="text-[10px] font-extrabold text-gray-400 uppercase tracking-wider">You said</div>
+              <p className="text-sm font-bold text-gray-900 break-words">&ldquo;{transcript}&rdquo;</p>
+              {englishQuery && englishQuery.toLowerCase() !== transcript.toLowerCase() && (
+                <p className="mt-1.5 text-xs text-emerald-900 flex items-start gap-1.5">
+                  <Sparkles size={13} className="text-emerald-700 mt-0.5 shrink-0" />
+                  <span>
+                    In English: <strong>{englishQuery}</strong>
+                  </span>
+                </p>
               )}
             </div>
           ) : (
-            <div className="text-xs text-gray-400 space-y-1 my-1">
-              <p className="font-medium text-gray-500">Try saying in your language:</p>
-              <p className="italic text-gray-600">
-                &ldquo;Njagala engatto z&apos;abasajja&rdquo; • &ldquo;Emmwanyi ya Mbale&rdquo; • &ldquo;Omukeeka&rdquo; • &ldquo;Viatu vya watoto&rdquo;
-              </p>
+            !error && (
+              <div className="text-xs text-gray-500">
+                <p className="mb-1">Try saying:</p>
+                <p className="italic text-gray-700" translate="no">
+                  {examples.map((e) => `“${e}”`).join(" · ")}
+                </p>
+              </div>
+            )
+          )}
+
+          {/* Direct product matches */}
+          {matches.length > 0 && (
+            <div className="w-full mt-3 text-left">
+              <div className="text-[10px] font-extrabold text-gray-400 uppercase tracking-wider mb-1.5">Matching products</div>
+              <ul className="space-y-1.5">
+                {matches.map((m) => (
+                  <li key={m.product.id}>
+                    <Link
+                      href={productHref(m.product.slug)}
+                      onClick={onClose}
+                      className="flex items-center justify-between gap-2 p-2.5 rounded-lg border border-gray-200 hover:border-emerald-600 hover:bg-emerald-50 transition"
+                    >
+                      <span className="min-w-0">
+                        <span className="block text-sm font-semibold text-gray-900 truncate">{m.product.name}</span>
+                        {m.matchedPhrase && (
+                          <span className="block text-[11px] text-emerald-800">
+                            Matched “<span translate="no">{m.matchedPhrase}</span>” ({getLanguage(m.matchedLang).name})
+                          </span>
+                        )}
+                      </span>
+                      <ArrowRight size={15} className="text-gray-400 shrink-0" />
+                    </Link>
+                  </li>
+                ))}
+              </ul>
             </div>
           )}
 
-          {/* Error Message with Quick Retry */}
-          {errorMessage && (
-            <div className="w-full bg-red-50 border border-red-200 rounded-xl p-3 my-2 text-xs text-red-800 flex items-start gap-2 text-left">
+          {error && (
+            <div className="w-full bg-red-50 border border-red-200 rounded-xl p-3 mt-3 text-xs text-red-800 flex items-start gap-2 text-left">
               <AlertCircle size={16} className="text-red-600 shrink-0 mt-0.5" />
-              <div className="flex-1">
-                <p className="font-semibold">{errorMessage}</p>
-                {isSupported ? (
-                  <button
-                    onClick={startListening}
-                    className="mt-1.5 text-xs font-bold text-red-700 hover:text-red-900 flex items-center gap-1 underline"
-                  >
-                    <RotateCcw size={12} />
-                    Tap here to try again
-                  </button>
-                ) : (
-                  <button
-                    onClick={onClose}
-                    className="mt-1.5 text-xs font-bold text-emerald-800 hover:text-emerald-900 underline"
-                  >
-                    Type in the search bar instead
-                  </button>
-                )}
+              <div>
+                <p className="font-semibold">{error}</p>
+                <button onClick={startListening} className="mt-1.5 font-bold text-red-700 flex items-center gap-1 underline">
+                  <RotateCcw size={12} /> Try again
+                </button>
               </div>
             </div>
           )}
         </div>
 
-        {/* Footer Actions */}
+        {/* Footer */}
         <div className="flex items-center justify-between px-5 py-3 bg-gray-50 border-t border-gray-100">
-          <button
-            onClick={onClose}
-            className="text-xs font-bold text-gray-600 hover:text-gray-900 transition"
-          >
+          <button onClick={onClose} className="text-xs font-bold text-gray-600 hover:text-gray-900">
             Cancel
           </button>
-
-          {isListening ? (
+          {phase === "done" && (
             <button
               onClick={() => {
-                stopListening();
-                if (speechAccumulatedRef.current) {
-                  processAndSubmit(speechAccumulatedRef.current);
-                }
-              }}
-              className="px-4 py-2 bg-red-600 hover:bg-red-700 text-white rounded-lg text-xs font-black uppercase tracking-wider flex items-center gap-1.5 shadow-sm transition"
-            >
-              <span>Finish Speaking</span>
-              <ArrowRight size={14} />
-            </button>
-          ) : transcript ? (
-            <button
-              onClick={() => {
-                if (autoSubmitTimerRef.current) {
-                  clearTimeout(autoSubmitTimerRef.current);
-                }
-                const target = translationResult?.translated || transcript;
-                onSearch(target, transcript);
+                clearTimers();
+                onSearch(englishQuery || transcript, transcript);
                 onClose();
               }}
-              className="px-4 py-2 bg-green-700 hover:bg-green-800 text-white rounded-lg text-xs font-black flex items-center gap-1.5 shadow-sm transition"
+              className="px-4 py-2 bg-emerald-700 hover:bg-emerald-800 text-white rounded-lg text-xs font-black flex items-center gap-1.5"
             >
-              <span>Search Products</span>
-              <ArrowRight size={14} />
+              See all results <ArrowRight size={14} />
             </button>
-          ) : null}
+          )}
+          {listening && (
+            <button onClick={finishNow} className="px-4 py-2 bg-red-600 hover:bg-red-700 text-white rounded-lg text-xs font-black flex items-center gap-1.5">
+              Done speaking <ArrowRight size={14} />
+            </button>
+          )}
         </div>
       </div>
     </div>

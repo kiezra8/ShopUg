@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { 
   Settings, 
@@ -13,14 +13,21 @@ import {
   ChevronRight, 
   Check, 
   Store, 
-  SlidersHorizontal 
+  SlidersHorizontal,
+  Globe,
+  KeyRound
 } from "lucide-react";
+import { LanguageSwitcher } from "@/components/layout/LanguageSwitcher";
+import { getSavedSunbirdKey, setSavedSunbirdKey } from "@/lib/i18n/translator";
 import { useAuth } from "@/context/AuthContext";
 import { Header } from "@/components/layout/Header";
 import { Footer } from "@/components/layout/Footer";
 import { BottomNavigation } from "@/components/layout/BottomNavigation";
+import { AuthForm } from "@/components/auth/AuthForm";
+import { AccountView } from "@/components/account/AccountView";
 
-export default function SettingsPage() {
+/** Existing settings screen — shown to the platform admin */
+function AdminSettings() {
   const { user, role, switchRole, logout } = useAuth();
   const [notificationsEnabled, setNotificationsEnabled] = useState(true);
   const [smsUpdates, setSmsUpdates] = useState(true);
@@ -29,6 +36,20 @@ export default function SettingsPage() {
   const [fullName, setFullName] = useState(user?.full_name || "Israel Mukasa");
   const [phone, setPhone] = useState(user?.phone || "+256 701 445566");
   const [email, setEmail] = useState(user?.email || "israel.mukasa@miu.ug");
+
+  const [sunbirdKey, setSunbirdKey] = useState("");
+  const [keysSaved, setKeysSaved] = useState(false);
+
+  useEffect(() => {
+    setSunbirdKey(getSavedSunbirdKey());
+  }, []);
+
+  const handleSaveKeys = (e: React.FormEvent) => {
+    e.preventDefault();
+    setSavedSunbirdKey(sunbirdKey);
+    setKeysSaved(true);
+    setTimeout(() => setKeysSaved(false), 2000);
+  };
 
   const handleSaveProfile = (e: React.FormEvent) => {
     e.preventDefault();
@@ -65,7 +86,7 @@ export default function SettingsPage() {
 
         <div className="space-y-6">
           {/* Quick Links Section */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <Link
               href="/account"
               className="p-4 bg-gray-50 hover:bg-gray-100 border border-gray-200 rounded-xl flex items-center justify-between transition"
@@ -73,17 +94,6 @@ export default function SettingsPage() {
               <div className="flex items-center gap-2.5">
                 <User size={18} className="text-emerald-700" />
                 <span className="text-xs font-bold text-gray-900">Order History</span>
-              </div>
-              <ChevronRight size={16} className="text-gray-400" />
-            </Link>
-
-            <Link
-              href="/seller/dashboard"
-              className="p-4 bg-gray-50 hover:bg-gray-100 border border-gray-200 rounded-xl flex items-center justify-between transition"
-            >
-              <div className="flex items-center gap-2.5">
-                <Store size={18} className="text-emerald-700" />
-                <span className="text-xs font-bold text-gray-900">Seller Center</span>
               </div>
               <ChevronRight size={16} className="text-gray-400" />
             </Link>
@@ -98,6 +108,48 @@ export default function SettingsPage() {
               </div>
               <ChevronRight size={16} className="text-gray-400" />
             </Link>
+          </div>
+
+          {/* App Language */}
+          <div id="language" className="bg-white border border-gray-200 rounded-2xl p-6 shadow-2xs">
+            <h2 className="text-base font-black text-gray-900 mb-1 flex items-center gap-2">
+              <Globe size={18} className="text-emerald-700" />
+              <span>App Language</span>
+            </h2>
+            <p className="text-xs text-gray-500 mb-4">
+              UG Made is in English by default. Pick a Ugandan language and the whole app — menus, buttons and
+              product details — switches to it. Voice search listens in the same language.
+            </p>
+            <LanguageSwitcher inline />
+
+            <form onSubmit={handleSaveKeys} className="mt-6 pt-5 border-t border-gray-100 space-y-3 text-xs">
+              <h3 className="text-sm font-black text-gray-900 flex items-center gap-2">
+                <KeyRound size={16} className="text-emerald-700" /> Better local-language AI (optional)
+              </h3>
+              <p className="text-gray-500">
+                Luganda, Swahili, Acholi, Alur, Rukiga and Rufumbira translate for free. Add a{" "}
+                <a href="https://sunbird.ai" target="_blank" rel="noopener noreferrer" className="text-emerald-700 font-bold underline">
+                  Sunbird AI
+                </a>{" "}
+                key for Ugandan-built translation and speech recognition (Luganda, Runyankore, Acholi, Ateso, Lugbara).
+                Google Gemini AI runs securely on the UG Made server and covers every other language.
+              </p>
+              <label className="block">
+                <span className="block text-gray-700 font-medium mb-1">Sunbird AI API key</span>
+                <input
+                  type="password"
+                  value={sunbirdKey}
+                  onChange={(e) => setSunbirdKey(e.target.value)}
+                  autoComplete="off"
+                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:border-emerald-700"
+                  placeholder="Paste your Sunbird AI key"
+                />
+              </label>
+              <p className="text-[11px] text-gray-400">The Sunbird key is stored only on this device.</p>
+              <button type="submit" className="px-4 py-2 bg-emerald-700 hover:bg-emerald-800 text-white font-bold rounded-lg flex items-center gap-1.5">
+                {keysSaved ? <><Check size={14} /> Saved</> : "Save key"}
+              </button>
+            </form>
           </div>
 
           {/* Profile Management */}
@@ -165,10 +217,10 @@ export default function SettingsPage() {
               <span>Evaluation Role Simulator</span>
             </h2>
             <p className="text-xs text-gray-600 mb-4 leading-relaxed">
-              Experience MIU from all perspectives. Switch instantly between Customer, Verified Ugandan Seller, and Platform Administrator:
+              Experience UG Made from all perspectives. Switch instantly between Customer and Platform Administrator views:
             </p>
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <button
                 onClick={() => switchRole("customer")}
                 className={`p-3 rounded-xl border text-left transition ${
@@ -184,20 +236,6 @@ export default function SettingsPage() {
               </button>
 
               <button
-                onClick={() => switchRole("seller")}
-                className={`p-3 rounded-xl border text-left transition ${
-                  role === "seller"
-                    ? "bg-emerald-700 text-white border-emerald-700 shadow-xs"
-                    : "bg-white text-gray-800 border-gray-200 hover:bg-gray-100"
-                }`}
-              >
-                <span className="font-bold text-xs block">Seller View (Mt. Elgon)</span>
-                <span className={`text-[10px] ${role === "seller" ? "text-emerald-100" : "text-gray-400"}`}>
-                  Manage products, orders, payouts
-                </span>
-              </button>
-
-              <button
                 onClick={() => switchRole("admin")}
                 className={`p-3 rounded-xl border text-left transition ${
                   role === "admin"
@@ -207,7 +245,7 @@ export default function SettingsPage() {
               >
                 <span className="font-bold text-xs block">Admin View</span>
                 <span className={`text-[10px] ${role === "admin" ? "text-emerald-100" : "text-gray-400"}`}>
-                  Approvals, audits, commissions
+                  Products, orders, messages
                 </span>
               </button>
             </div>
@@ -278,12 +316,39 @@ export default function SettingsPage() {
               className="w-full py-3.5 bg-red-50 hover:bg-red-100 border border-red-200 text-red-600 rounded-xl text-xs font-black transition flex items-center justify-center gap-2"
             >
               <LogOut size={16} />
-              <span>Sign Out of MIU</span>
+              <span>Sign Out of UG Made</span>
             </button>
           </div>
         </div>
       </main>
 
+      <Footer />
+      <BottomNavigation />
+    </div>
+  );
+}
+
+export default function SettingsPage() {
+  const { user, isAdmin, loading } = useAuth();
+
+  if (!loading && user && isAdmin) return <AdminSettings />;
+
+  return (
+    <div className="min-h-screen bg-white flex flex-col">
+      <Header />
+      <main className="flex-1 max-w-2xl mx-auto px-4 sm:px-6 py-8 pb-24 w-full">
+        {loading ? (
+          <p className="text-center text-xs text-gray-400 py-16">Loading…</p>
+        ) : user ? (
+          <AccountView />
+        ) : (
+          <>
+            <h1 className="text-xl font-black text-gray-900 mb-1">Sign In</h1>
+            <p className="text-xs text-gray-500 mb-4">Sign in or create an account to manage payments and chat with UG Made.</p>
+            <AuthForm />
+          </>
+        )}
+      </main>
       <Footer />
       <BottomNavigation />
     </div>

@@ -1,7 +1,9 @@
 "use client";
 
 import React from "react";
-import Image from "next/image";
+import { SafeImage } from "@/components/ui/SafeImage";
+import { useSiteContent } from "@/context/SiteContentContext";
+import { siteImageKey } from "@/lib/data/siteService";
 import Link from "next/link";
 import { LayoutGrid } from "lucide-react";
 import { CATEGORIES } from "@/lib/data/store";
@@ -10,6 +12,7 @@ import { Footer } from "@/components/layout/Footer";
 import { BottomNavigation } from "@/components/layout/BottomNavigation";
 
 export default function CategoriesDirectoryPage() {
+  const { imageFor } = useSiteContent();
   return (
     <div className="min-h-screen bg-white flex flex-col">
       <Header />
@@ -40,8 +43,8 @@ export default function CategoriesDirectoryPage() {
             >
               {/* Square card with round borders */}
               <div className="relative w-full aspect-square rounded-2xl overflow-hidden bg-gray-100 border border-gray-200 shadow-xs group-hover:border-green-600 group-hover:shadow-lg transition-all duration-300">
-                <Image
-                  src={cat.image_url}
+                <SafeImage
+                  src={imageFor(siteImageKey.category(cat.id))}
                   alt={cat.name}
                   fill
                   className="object-cover object-center group-hover:scale-108 transition-transform duration-500"

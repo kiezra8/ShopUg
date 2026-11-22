@@ -1,13 +1,14 @@
 "use client";
 
 import React, { useState } from "react";
-import Image from "next/image";
+import { SafeImage } from "@/components/ui/SafeImage";
 import Link from "next/link";
 import { Heart, ShoppingCart, Check, Star } from "lucide-react";
 import { Product } from "@/types/marketplace";
 import { useCart } from "@/context/CartContext";
 import { useWishlist } from "@/context/WishlistContext";
 import { formatUGX } from "@/lib/utils/formatters";
+import { productHref } from "@/lib/utils/links";
 
 interface ProductCardProps {
   product: Product;
@@ -20,9 +21,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, compact = fal
   const [isAdded, setIsAdded] = useState(false);
 
   const isFavorited = isInWishlist(product.id);
-  const primaryImage =
-    product.images?.[0]?.image_url ||
-    "/images/food.jpg";
+  const primaryImage = product.images?.[0]?.image_url;
 
   const handleAddToCart = (e: React.MouseEvent) => {
     e.preventDefault();
@@ -46,8 +45,8 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, compact = fal
     >
       {/* ── Image Section (Guaranteed height & aspect ratio) ── */}
       <div className="relative w-full aspect-[3/4] h-44 sm:h-56 overflow-hidden bg-gray-100">
-        <Link href={`/products/${product.slug}`} className="block w-full h-full relative">
-          <Image
+        <Link href={productHref(product.slug)} className="block w-full h-full relative">
+          <SafeImage
             src={primaryImage}
             alt={product.name}
             fill
@@ -74,7 +73,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, compact = fal
       <div className="p-2 sm:p-2.5 flex-1 flex flex-col justify-between">
         <div>
           {/* Product name */}
-          <Link href={`/products/${product.slug}`}>
+          <Link href={productHref(product.slug)}>
             <h3 className="text-xs sm:text-[13px] font-bold text-gray-900 line-clamp-1 leading-snug mb-1 hover:text-green-700 transition-colors">
               {product.name}
             </h3>

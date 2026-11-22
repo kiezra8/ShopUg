@@ -1,33 +1,42 @@
 "use client";
 
 import React, { useState, useEffect, useRef, useCallback } from "react";
-import Image from "next/image";
+import Link from "next/link";
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import { HERO_SLIDES } from "@/lib/data/store";
+import { useSiteContent } from "@/context/SiteContentContext";
+import { SafeImage } from "@/components/ui/SafeImage";
 
 export const HeroCarousel: React.FC = () => {
+  // Slides are managed by the admin (Admin → Carousel & Images)
+  const { heroSlides: HERO_SLIDES, loading } = useSiteContent();
   const [currentSlide, setCurrentSlide] = useState(0);
   const [isPaused, setIsPaused] = useState(false);
   const [touchStartX, setTouchStartX] = useState<number | null>(null);
   const [touchEndX, setTouchEndX] = useState<number | null>(null);
   const timerRef = useRef<NodeJS.Timeout | null>(null);
 
+  const count = HERO_SLIDES.length;
   const nextSlide = useCallback(() => {
-    setCurrentSlide((prev) => (prev + 1) % HERO_SLIDES.length);
-  }, []);
+    setCurrentSlide((prev) => (count ? (prev + 1) % count : 0));
+  }, [count]);
 
   const prevSlide = useCallback(() => {
-    setCurrentSlide((prev) => (prev - 1 + HERO_SLIDES.length) % HERO_SLIDES.length);
-  }, []);
+    setCurrentSlide((prev) => (count ? (prev - 1 + count) % count : 0));
+  }, [count]);
+
+  // Keep the index valid when the admin removes slides
+  useEffect(() => {
+    if (currentSlide >= count) setCurrentSlide(0);
+  }, [count, currentSlide]);
 
   useEffect(() => {
-    if (!isPaused) {
+    if (!isPaused && count > 1) {
       timerRef.current = setInterval(nextSlide, 4500);
     }
     return () => {
       if (timerRef.current) clearInterval(timerRef.current);
     };
-  }, [isPaused, nextSlide]);
+  }, [isPaused, nextSlide, count]);
 
   const handleTouchStart = (e: React.TouchEvent) => setTouchStartX(e.targetTouches[0].clientX);
   const handleTouchMove = (e: React.TouchEvent) => setTouchEndX(e.targetTouches[0].clientX);
@@ -40,6 +49,11 @@ export const HeroCarousel: React.FC = () => {
     setTouchEndX(null);
   };
 
+  if (!count) {
+    // Nothing set up yet: keep the space while loading, otherwise show no carousel
+    return loading ? <div className="w-full bg-gray-100 animate-pulse" style={{ height: "clamp(220px, 55vw, 560px)" }} /> : null;
+  }
+
   return (
     <div
       className="relative w-full overflow-hidden bg-black"
@@ -49,7 +63,7 @@ export const HeroCarousel: React.FC = () => {
       onTouchMove={handleTouchMove}
       onTouchEnd={handleTouchEnd}
       aria-roledescription="carousel"
-      aria-label="MIU Promotional Slides"
+      aria-label="UG Made Promotional Slides"
     >
       {/* Slides */}
       <div
@@ -65,9 +79,9 @@ export const HeroCarousel: React.FC = () => {
           >
             {/* Background image */}
             <div className="absolute inset-0">
-              <Image
+              <SafeImage
                 src={slide.image_url}
-                alt={slide.title}
+                alt={slide.title || "UG Made"}
                 fill
                 priority={index === 0}
                 className="object-cover object-center"
@@ -77,14 +91,21 @@ export const HeroCarousel: React.FC = () => {
               <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/50 to-black/10 sm:bg-gradient-to-r sm:from-black/80 sm:via-black/50 sm:to-transparent" />
             </div>
 
+            {/* Tap anywhere on the slide to follow its link */}
+            {slide.link_url && (
+              <Link href={slide.link_url} className="absolute inset-0 z-10" aria-label={slide.title || "Open"} tabIndex={currentSlide === index ? 0 : -1} />
+            )}
+
             {/* Clean minimal slide content (no buttons, few words) */}
-            <div className="relative z-10 w-full sm:max-w-xl px-5 sm:px-10 md:px-16 pb-6 sm:pb-0 sm:py-8">
+            <div className="relative z-[5] w-full sm:max-w-xl px-5 sm:px-10 md:px-16 pb-6 sm:pb-0 sm:py-8 pointer-events-none">
               {/* Pill badge */}
-              <div className="inline-block mb-1.5">
-                <span className="bg-green-700/90 backdrop-blur-xs text-white text-[10px] sm:text-xs font-black uppercase tracking-widest px-2.5 py-0.5 rounded-full">
-                  {slide.badge_text}
-                </span>
-              </div>
+              {slide.badge_text && (
+                <div className="inline-block mb-1.5">
+                  <span className="bg-green-700/90 backdrop-blur-xs text-white text-[10px] sm:text-xs font-black uppercase tracking-widest px-2.5 py-0.5 rounded-full">
+                    {slide.badge_text}
+                  </span>
+                </div>
+              )}
 
               {/* Title - clean and punchy */}
               <h1 className="text-xl sm:text-2xl md:text-3xl lg:text-4xl font-black text-white leading-tight tracking-tight drop-shadow-md">

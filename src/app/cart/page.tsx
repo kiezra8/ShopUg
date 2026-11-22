@@ -2,6 +2,7 @@
 
 import React, { useState } from "react";
 import Image from "next/image";
+import { SafeImage } from "@/components/ui/SafeImage";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { 
@@ -18,9 +19,11 @@ import {
 } from "lucide-react";
 import { useCart } from "@/context/CartContext";
 import { formatUGX } from "@/lib/utils/formatters";
+import { getWholesaleTerms } from "@/lib/utils/pricing";
 import { Header } from "@/components/layout/Header";
 import { Footer } from "@/components/layout/Footer";
 import { BottomNavigation } from "@/components/layout/BottomNavigation";
+import { productHref } from "@/lib/utils/links";
 
 export default function CartPage() {
   const router = useRouter();
@@ -35,15 +38,16 @@ export default function CartPage() {
     applyCoupon,
     removeCoupon,
     totalPayable,
+    setPurchaseType,
   } = useCart();
 
   const [inputCoupon, setInputCoupon] = useState("");
   const [couponFeedback, setCouponFeedback] = useState<{ success: boolean; message: string } | null>(null);
 
-  // Group cart items by seller for multi-vendor transparency
+  // Group cart items by manufacturer
   const itemsBySeller: Record<string, typeof cart> = {};
   cart.forEach((item) => {
-    const sellerName = item.product.seller?.business_name || "Ugandan Artisan / Seller";
+    const sellerName = item.product.manufacturer || "Made in Uganda";
     if (!itemsBySeller[sellerName]) {
       itemsBySeller[sellerName] = [];
     }
@@ -63,10 +67,10 @@ export default function CartPage() {
   const handleOrderViaChat = () => {
     if (cart.length === 0) return;
 
-    let orderSummary = `🛒 *MIU NEW ORDER REQUEST*\n`;
+    let orderSummary = `🛒 *UG Made NEW ORDER REQUEST*\n`;
     orderSummary += `------------------------------------\n`;
     cart.forEach((item, index) => {
-      orderSummary += `${index + 1}. ${item.quantity}x ${item.product.name} - ${formatUGX(item.product.price_ugx * item.quantity)}\n`;
+      orderSummary += `${index + 1}. ${item.quantity}x ${item.product.name}${item.purchase_type === "wholesale" ? " (Wholesale)" : " (Retail)"} - ${formatUGX(item.total_price_ugx)}\n`;
     });
     orderSummary += `------------------------------------\n`;
     orderSummary += `*Subtotal:* ${formatUGX(subtotal)}\n`;
@@ -128,7 +132,7 @@ export default function CartPage() {
                     <div className="flex items-center gap-2">
                       <Store size={16} className="text-emerald-700" />
                       <span className="font-bold text-xs sm:text-sm text-gray-900">
-                        Vendor: {sellerName}
+                        Manufacturer: {sellerName}
                       </span>
                       <ShieldCheck size={14} className="text-emerald-700" />
                     </div>
@@ -147,8 +151,8 @@ export default function CartPage() {
                         {/* Image & Title */}
                         <div className="flex items-center gap-3 flex-1 min-w-0">
                           <div className="relative w-16 h-16 sm:w-20 sm:h-20 rounded-xl overflow-hidden bg-gray-50 border border-gray-200 shrink-0">
-                            <Image
-                              src={item.product.images[0]?.image_url || "https://images.unsplash.com/photo-1544816155-12df9643f363?auto=format&fit=crop&w=200&q=80"}
+                            <SafeImage
+                              src={item.product.images[0]?.image_url}
                               alt={item.product.name}
                               fill
                               className="object-cover"
@@ -158,7 +162,7 @@ export default function CartPage() {
 
                           <div className="min-w-0 flex-1">
                             <Link
-                              href={`/products/${item.product.slug}`}
+                              href={productHref(item.product.slug)}
                               className="font-bold text-xs sm:text-sm text-gray-900 hover:text-emerald-800 transition line-clamp-1"
                             >
                               {item.product.name}
@@ -180,6 +184,31 @@ export default function CartPage() {
                                 ))}
                               </div>
                             )}
+
+                            {/* Retail / Wholesale switch */}
+                            {(() => {
+                              const terms = getWholesaleTerms(item.product);
+                              const type = item.purchase_type || "retail";
+                              return (
+                                <div className="flex items-center gap-1 mt-1.5">
+                                  {(["retail", "wholesale"] as const).map((t) => (
+                                    <button
+                                      key={t}
+                                      type="button"
+                                      disabled={t === "wholesale" && !terms.available}
+                                      onClick={() => setPurchaseType(item.id, t)}
+                                      className={`px-2 py-0.5 rounded-full text-[10px] font-bold border transition disabled:opacity-40 ${
+                                        type === t
+                                          ? "bg-emerald-700 text-white border-emerald-700"
+                                          : "bg-white text-gray-600 border-gray-300 hover:border-gray-500"
+                                      }`}
+                                    >
+                                      {t === "retail" ? "Retail" : `Wholesale (min ${terms.minQty})`}
+                                    </button>
+                                  ))}
+                                </div>
+                              );
+                            })()}
 
                             <div className="text-xs font-black text-gray-900 mt-1 sm:hidden">
                               {formatUGX(item.unit_price_ugx)}

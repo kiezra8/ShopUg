@@ -2,6 +2,7 @@
 
 import React, { useState } from "react";
 import Image from "next/image";
+import { SafeImage } from "@/components/ui/SafeImage";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
@@ -157,7 +158,7 @@ export default function CheckoutPage() {
                   <strong className="text-gray-900 font-black">{formatUGX(grandTotal)}</strong> has been pushed to your mobile device.
                 </p>
                 <div className="p-3 bg-gray-50 rounded-xl text-xs text-gray-700 font-mono border border-gray-200">
-                  Please enter your Mobile Money PIN on your handset to approve this MIU transaction.
+                  Please enter your Mobile Money PIN on your handset to approve this UG Made transaction.
                 </div>
                 <div className="flex items-center justify-center gap-2 text-xs text-emerald-800 font-bold pt-2">
                   <Loader2 size={16} className="animate-spin" />
@@ -476,8 +477,8 @@ export default function CheckoutPage() {
                   {cart.map((item) => (
                     <div key={item.id} className="flex items-center gap-3 text-xs">
                       <div className="relative w-12 h-12 rounded-lg overflow-hidden bg-gray-50 border border-gray-200 shrink-0">
-                        <Image
-                          src={item.product.images[0]?.image_url || "https://images.unsplash.com/photo-1544816155-12df9643f363?auto=format&fit=crop&w=150&q=80"}
+                        <SafeImage
+                          src={item.product.images[0]?.image_url}
                           alt={item.product.name}
                           fill
                           className="object-cover"
@@ -540,7 +541,7 @@ export default function CheckoutPage() {
                 </button>
 
                 <p className="text-[10px] text-gray-400 text-center mt-3 leading-relaxed">
-                  By confirming, you verify that you are purchasing genuine Ugandan products. Protected by the MIU Authenticity Guarantee.
+                  By confirming, you verify that you are purchasing genuine Ugandan products. Protected by the UG Made Authenticity Guarantee.
                 </p>
               </div>
             </div>

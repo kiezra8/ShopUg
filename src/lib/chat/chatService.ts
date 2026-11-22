@@ -1,0 +1,160 @@
+// UG Made — Support chat (customer ⇄ admin) backed by Supabase
+// Table: public.messages · Storage bucket: chat-media (private voice notes)
+
+import { createClient } from "@/lib/supabase/client";
+
+export type ChatRole = "customer" | "admin";
+
+export interface ChatMessage {
+  id: string;
+  conversation_user_id: string;
+  sender_id: string;
+  sender_role: ChatRole;
+  body: string | null;
+  audio_path: string | null;
+  audio_duration: number | null;
+  is_order: boolean;
+  read_at: string | null;
+  created_at: string;
+}
+
+export interface Conversation {
+  userId: string;
+  name: string;
+  email: string;
+  lastMessage: ChatMessage;
+  unread: number;
+}
+
+const COLUMNS = "id, conversation_user_id, sender_id, sender_role, body, audio_path, audio_duration, is_order, read_at, created_at";
+
+export async function fetchMessages(conversationUserId: string): Promise<ChatMessage[]> {
+  const { data, error } = await createClient()
+    .from("messages")
+    .select(COLUMNS)
+    .eq("conversation_user_id", conversationUserId)
+    .order("created_at", { ascending: true })
+    .limit(500);
+  if (error) throw error;
+  return (data || []) as ChatMessage[];
+}
+
+export async function sendMessage(input: {
+  conversationUserId: string;
+  senderId: string;
+  senderRole: ChatRole;
+  body?: string;
+  audioPath?: string;
+  audioDuration?: number;
+  isOrder?: boolean;
+}): Promise<ChatMessage> {
+  const { data, error } = await createClient()
+    .from("messages")
+    .insert({
+      conversation_user_id: input.conversationUserId,
+      sender_id: input.senderId,
+      sender_role: input.senderRole,
+      body: input.body ?? null,
+      audio_path: input.audioPath ?? null,
+      audio_duration: input.audioDuration ?? null,
+      is_order: input.isOrder ?? false,
+    })
+    .select(COLUMNS)
+    .single();
+  if (error) throw error;
+  return data as ChatMessage;
+}
+
+/** Live inserts/updates. Pass a conversation id to listen to one thread, or null for all (admin). */
+export function subscribeToMessages(
+  conversationUserId: string | null,
+  onChange: (msg: ChatMessage, event: "INSERT" | "UPDATE") => void
+): () => void {
+  const supabase = createClient();
+  const channel = supabase
+    .channel(`messages-${conversationUserId || "all"}-${Math.random().toString(36).slice(2)}`)
+    .on(
+      "postgres_changes",
+      {
+        event: "*",
+        schema: "public",
+        table: "messages",
+        ...(conversationUserId ? { filter: `conversation_user_id=eq.${conversationUserId}` } : {}),
+      },
+      (payload) => {
+        if (payload.eventType === "INSERT" || payload.eventType === "UPDATE") {
+          onChange(payload.new as ChatMessage, payload.eventType);
+        }
+      }
+    )
+    .subscribe();
+  return () => {
+    supabase.removeChannel(channel);
+  };
+}
+
+export async function markConversationRead(conversationUserId: string, fromRole: ChatRole): Promise<void> {
+  await createClient()
+    .from("messages")
+    .update({ read_at: new Date().toISOString() })
+    .eq("conversation_user_id", conversationUserId)
+    .eq("sender_role", fromRole)
+    .is("read_at", null);
+}
+
+export async function uploadVoiceNote(conversationUserId: string, audio: Blob): Promise<string> {
+  const ext = audio.type.includes("mp4") ? "m4a" : audio.type.includes("ogg") ? "ogg" : "webm";
+  const path = `${conversationUserId}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
+  const { error } = await createClient()
+    .storage.from("chat-media")
+    .upload(path, audio, { contentType: audio.type || "audio/webm", upsert: false });
+  if (error) throw error;
+  return path;
+}
+
+const signedUrlCache = new Map<string, { url: string; expires: number }>();
+
+export async function getVoiceNoteUrl(path: string): Promise<string | null> {
+  const hit = signedUrlCache.get(path);
+  if (hit && hit.expires > Date.now()) return hit.url;
+  const { data } = await createClient().storage.from("chat-media").createSignedUrl(path, 3600);
+  if (!data?.signedUrl) return null;
+  signedUrlCache.set(path, { url: data.signedUrl, expires: Date.now() + 3500_000 });
+  return data.signedUrl;
+}
+
+/** Admin inbox: one row per customer, newest first */
+export async function fetchConversations(): Promise<Conversation[]> {
+  const supabase = createClient();
+  const { data, error } = await supabase
+    .from("messages")
+    .select(COLUMNS)
+    .order("created_at", { ascending: false })
+    .limit(1000);
+  if (error) throw error;
+
+  const byUser = new Map<string, { last: ChatMessage; unread: number }>();
+  for (const m of (data || []) as ChatMessage[]) {
+    const entry = byUser.get(m.conversation_user_id);
+    const unread = m.sender_role === "customer" && !m.read_at ? 1 : 0;
+    if (!entry) byUser.set(m.conversation_user_id, { last: m, unread });
+    else entry.unread += unread;
+  }
+  const ids = [...byUser.keys()];
+  if (!ids.length) return [];
+
+  const { data: profiles } = await supabase.from("profiles").select("id, full_name, email").in("id", ids);
+  const pmap = new Map((profiles || []).map((p: { id: string; full_name: string | null; email: string | null }) => [p.id, p]));
+
+  return ids.map((id) => {
+    const p = pmap.get(id);
+    const entry = byUser.get(id)!;
+    return {
+      userId: id,
+      name: p?.full_name || p?.email || "Customer",
+      email: p?.email || "",
+      lastMessage: entry.last,
+      unread: entry.unread,
+    };
+  });
+}

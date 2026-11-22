@@ -1,13 +1,16 @@
 "use client";
 
 import React from "react";
-import Image from "next/image";
+import { SafeImage } from "@/components/ui/SafeImage";
+import { useSiteContent } from "@/context/SiteContentContext";
+import { siteImageKey } from "@/lib/data/siteService";
 import Link from "next/link";
 import { CATEGORIES } from "@/lib/data/store";
 
 export const CategoryGrid: React.FC = () => {
   // Exactly 10 categories in a 5 by 2 display
   const categories = CATEGORIES.slice(0, 10);
+  const { imageFor } = useSiteContent();
 
   return (
     <section className="my-6">
@@ -28,8 +31,8 @@ export const CategoryGrid: React.FC = () => {
           >
             {/* Square card with round borders */}
             <div className="relative w-full aspect-square rounded-xl sm:rounded-2xl overflow-hidden bg-gray-100 border border-gray-200 shadow-xs group-hover:border-green-600 group-hover:shadow-md transition-all duration-300">
-              <Image
-                src={cat.image_url}
+              <SafeImage
+                src={imageFor(siteImageKey.category(cat.id))}
                 alt={cat.name}
                 fill
                 className="object-cover object-center group-hover:scale-108 transition-transform duration-500"

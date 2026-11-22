@@ -6,20 +6,10 @@ const nextConfig: NextConfig = {
     unoptimized: true,
     remotePatterns: [
       {
+        // Every picture (products, carousel, categories) is stored in Supabase Storage
         protocol: "https",
-        hostname: "images.unsplash.com",
-      },
-      {
-        protocol: "https",
-        hostname: "plus.unsplash.com",
-      },
-      {
-        protocol: "https",
-        hostname: "placehold.co",
-      },
-      {
-        protocol: "https",
-        hostname: "i.pinimg.com",
+        hostname: "*.supabase.co",
+        pathname: "/storage/v1/object/public/**",
       },
     ],
   },

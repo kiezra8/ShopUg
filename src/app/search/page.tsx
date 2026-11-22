@@ -3,13 +3,16 @@
 import React, { useState, useMemo, useEffect, Suspense } from "react";
 import { useSearchParams } from "next/navigation";
 import { Search, Mic, Sparkles, X } from "lucide-react";
-import { PRODUCTS, CATEGORIES } from "@/lib/data/store";
+import { CATEGORIES } from "@/lib/data/store";
+import { useProducts } from "@/context/ProductsContext";
 import { ProductCard } from "@/components/product/ProductCard";
 import { Header } from "@/components/layout/Header";
 import { Footer } from "@/components/layout/Footer";
 import { BottomNavigation } from "@/components/layout/BottomNavigation";
 import { translateWithFreeAI, isNonEnglishLocalLanguage } from "@/lib/utils/aiSearchAssistant";
 import { VoiceSearchModal } from "@/components/layout/VoiceSearchModal";
+import { searchProducts } from "@/lib/utils/localSearch";
+import { geminiMatchProducts, hasGemini } from "@/lib/ai/gemini";
 
 function SearchContent() {
   const searchParams = useSearchParams();
@@ -17,6 +20,7 @@ function SearchContent() {
   const origParam = searchParams.get("orig") || "";
   const initialCategory = searchParams.get("cat") || "all";
 
+  const { products: PRODUCTS } = useProducts();
   const [query, setQuery] = useState(initialQuery);
   const [activeOrig, setActiveOrig] = useState(origParam);
   const [selectedCategory, setSelectedCategory] = useState(initialCategory);
@@ -69,38 +73,42 @@ function SearchContent() {
     };
   }, [query]);
 
+  // Gemini understands misspelt / misheard / local-language queries — ask it which products match
+  const [aiMatchIds, setAiMatchIds] = useState<string[]>([]);
+  useEffect(() => {
+    setAiMatchIds([]);
+    const q = [query, activeOrig].filter(Boolean).join(" / ").trim();
+    if (!q || !hasGemini()) return;
+    let isCurrent = true;
+    const timer = setTimeout(() => {
+      geminiMatchProducts(
+        q,
+        PRODUCTS.map((p) => ({
+          id: p.id,
+          name: p.name,
+          category: p.subcategory_name || p.category_name,
+          local: Object.values(p.local_names || {}).flat().join(", "),
+        }))
+      )
+        .then((ids) => isCurrent && setAiMatchIds(ids))
+        .catch(() => {});
+    }, 500);
+    return () => {
+      isCurrent = false;
+      clearTimeout(timer);
+    };
+  }, [query, activeOrig, PRODUCTS]);
+
   const results = useMemo(() => {
     let list = [...PRODUCTS];
 
     if (query.trim()) {
-      const qOriginal = query.toLowerCase();
-      const qTranslated = aiTranslatedQuery ? aiTranslatedQuery.toLowerCase() : "";
-      const origLow = activeOrig.toLowerCase();
-      const tokens = [
-        ...qOriginal.split(" "),
-        ...(qTranslated ? qTranslated.split(" ") : []),
-        ...(origLow ? origLow.split(" ") : []),
-      ].filter((t) => t.length > 2);
-
-      list = list.filter((p) => {
-        const name = p.name.toLowerCase();
-        const shortDesc = p.short_description.toLowerCase();
-        const fullDesc = p.full_description.toLowerCase();
-        const cat = (p.category_name || "").toLowerCase();
-        const sub = (p.subcategory_name || "").toLowerCase();
-        const loc = p.production_location.toLowerCase();
-        const dist = p.district.toLowerCase();
-
-        return (
-          name.includes(qOriginal) ||
-          cat.includes(qOriginal) ||
-          (qTranslated && (name.includes(qTranslated) || cat.includes(qTranslated) || shortDesc.includes(qTranslated) || fullDesc.includes(qTranslated) || sub.includes(qTranslated))) ||
-          (origLow && (name.includes(origLow) || cat.includes(origLow))) ||
-          loc.includes(qOriginal) ||
-          dist.includes(qOriginal) ||
-          tokens.some((tok) => name.includes(tok) || cat.includes(tok) || shortDesc.includes(tok))
-        );
-      });
+      // Phonetic local-language + English matching, best matches first
+      const combined = activeOrig ? `${query} ${activeOrig}` : query;
+      const local = searchProducts(list, combined, aiTranslatedQuery).map((m) => m.product);
+      // AI matches first, then the remaining phonetic / keyword matches
+      const ai = aiMatchIds.map((id) => list.find((p) => p.id === id)).filter((p): p is (typeof list)[number] => Boolean(p));
+      list = [...ai, ...local.filter((p) => !aiMatchIds.includes(p.id))];
     }
 
     if (selectedCategory !== "all") {
@@ -132,7 +140,7 @@ function SearchContent() {
     }
 
     return list;
-  }, [query, aiTranslatedQuery, activeOrig, selectedCategory, selectedOrigin, sortBy]);
+  }, [PRODUCTS, query, aiTranslatedQuery, activeOrig, aiMatchIds, selectedCategory, selectedOrigin, sortBy]);
 
   const handleVoiceSearchResult = (finalQuery: string, originalQuery?: string) => {
     setQuery(finalQuery);

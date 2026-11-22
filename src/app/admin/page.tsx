@@ -27,13 +27,15 @@ import { formatUGX, formatDate } from "@/lib/utils/formatters";
 import { Header } from "@/components/layout/Header";
 import { Footer } from "@/components/layout/Footer";
 import { BottomNavigation } from "@/components/layout/BottomNavigation";
+import { ProductManager } from "@/components/admin/ProductManager";
+import { SiteContentManager } from "@/components/admin/SiteContentManager";
+import { useProducts } from "@/context/ProductsContext";
 
 export default function AdminDashboardPage() {
-  const { role } = useAuth();
-  const [activeTab, setActiveTab] = useState<"overview" | "sellers" | "products" | "settings" | "audit">("overview");
+  const { isAdmin, loading: authLoading, user } = useAuth();
+  const [activeTab, setActiveTab] = useState<"overview" | "products" | "images" | "settings" | "audit">("products");
 
-  const [sellersList, setSellersList] = useState(mockDb.getSellers());
-  const productsList = mockDb.getProducts();
+  const { products: productsList } = useProducts();
   const ordersList = mockDb.getOrders();
   const settings = mockDb.getSettings();
 
@@ -52,44 +54,9 @@ export default function AdminDashboardPage() {
 
   // Overall metrics
   const totalCustomers = 1420;
-  const totalSellers = sellersList.length;
-  const pendingSellers = sellersList.filter((s) => s.verification_status === "pending").length;
+  const lowStock = productsList.filter((p) => p.inventory_quantity < 10).length;
   const grossSales = ordersList.reduce((sum, o) => sum + o.subtotal_ugx, 0) + 7200000;
   const netMiuCommission = Math.round(grossSales * settings.default_commission_rate);
-
-  const handleApproveSeller = (sellerId: string) => {
-    const updated = mockDb.updateSellerStatus(sellerId, "verified_ugandan", true);
-    if (updated) {
-      setSellersList([...mockDb.getSellers()]);
-      setAuditLogs([
-        {
-          id: `aud-${Date.now()}`,
-          action: "Verified & Approved Seller",
-          target: updated.business_name,
-          time: "Just now",
-          admin: "Administrator",
-        },
-        ...auditLogs,
-      ]);
-    }
-  };
-
-  const handleRejectSeller = (sellerId: string) => {
-    const updated = mockDb.updateSellerStatus(sellerId, "rejected", false);
-    if (updated) {
-      setSellersList([...mockDb.getSellers()]);
-      setAuditLogs([
-        {
-          id: `aud-${Date.now()}`,
-          action: "Rejected Seller Application",
-          target: updated.business_name,
-          time: "Just now",
-          admin: "Administrator",
-        },
-        ...auditLogs,
-      ]);
-    }
-  };
 
   const handleSaveSettings = (e: React.FormEvent) => {
     e.preventDefault();
@@ -113,6 +80,33 @@ export default function AdminDashboardPage() {
     ]);
   };
 
+  // Only the platform admin account may open this page
+  if (authLoading || !isAdmin) {
+    return (
+      <div className="min-h-screen bg-white flex flex-col">
+        <Header />
+        <main className="flex-1 max-w-md mx-auto px-4 py-16 text-center">
+          {authLoading ? (
+            <p className="text-xs text-gray-400">Loading…</p>
+          ) : (
+            <>
+              <h1 className="text-lg font-black text-gray-900">Admins only</h1>
+              <p className="text-xs text-gray-500 mt-1">
+                {user ? "This account doesn't have admin access." : "Sign in with the admin account to continue."}
+              </p>
+              {!user && (
+                <Link href="/signin?next=/admin" className="inline-block mt-4 px-4 py-2 bg-emerald-700 text-white text-xs font-bold rounded-lg">
+                  Sign In
+                </Link>
+              )}
+            </>
+          )}
+        </main>
+        <BottomNavigation />
+      </div>
+    );
+  }
+
   return (
     <div className="min-h-screen bg-gray-50 flex flex-col">
       <Header />
@@ -127,7 +121,7 @@ export default function AdminDashboardPage() {
             <div>
               <div className="flex items-center gap-2">
                 <h1 className="text-xl sm:text-2xl font-black tracking-tight">
-                  MIU Administrator Command Center
+                  UG Made Administrator Command Center
                 </h1>
                 <span className="px-2 py-0.5 bg-emerald-950 text-emerald-300 border border-emerald-500/40 text-[10px] font-bold rounded-full">
                   Super Admin
@@ -160,13 +154,13 @@ export default function AdminDashboardPage() {
 
           <div className="bg-white border border-gray-200 rounded-2xl p-4 shadow-2xs">
             <span className="text-[10px] font-bold text-gray-400 uppercase tracking-wider block mb-1">
-              Ugandan Sellers
+              Low Stock
             </span>
             <div className="text-xl sm:text-2xl font-black text-gray-900">
-              {totalSellers}
+              {lowStock}
             </div>
             <span className="text-[10px] text-yellow-600 font-semibold mt-1 block">
-              {pendingSellers} Pending Review
+              Products under 10 units
             </span>
           </div>
 
@@ -192,7 +186,7 @@ export default function AdminDashboardPage() {
 
           <div className="bg-white border border-gray-200 rounded-2xl p-4 shadow-2xs col-span-2 md:col-span-1">
             <span className="text-[10px] font-bold text-gray-400 uppercase tracking-wider block mb-1">
-              MIU Net Commission
+              UG Made Net Commission
             </span>
             <div className="text-xl sm:text-2xl font-black text-emerald-800">
               {formatUGX(netMiuCommission)}
@@ -206,9 +200,9 @@ export default function AdminDashboardPage() {
         {/* Navigation Tabs */}
         <div className="flex items-center gap-2 border-b border-gray-200 mb-6 bg-white px-4 rounded-xl overflow-x-auto no-scrollbar shadow-2xs">
           {[
+            { id: "products", label: `Manage Products (${productsList.length})` },
+            { id: "images", label: "Carousel & Images" },
             { id: "overview", label: "Overview & Orders" },
-            { id: "sellers", label: `Seller Moderation (${pendingSellers} pending)` },
-            { id: "products", label: `Products Moderation (${productsList.length})` },
             { id: "settings", label: "Platform Rates & Commissions" },
             { id: "audit", label: "Security & Audit Logs" },
           ].map((tab) => (
@@ -288,114 +282,11 @@ export default function AdminDashboardPage() {
         )}
 
         {/* Tab 2: Seller Verification & Applications */}
-        {activeTab === "sellers" && (
-          <div className="bg-white border border-gray-200 rounded-2xl p-5 shadow-2xs">
-            <h2 className="text-base font-black text-gray-900 mb-4 flex items-center gap-2">
-              <Store size={18} className="text-emerald-700" />
-              <span>Registered Ugandan Sellers & Verification Queue</span>
-            </h2>
+        {/* Products: full create / edit / delete */}
+        {activeTab === "products" && <ProductManager />}
 
-            <div className="space-y-4">
-              {sellersList.map((seller) => (
-                <div
-                  key={seller.id}
-                  className="border border-gray-200 rounded-xl p-4 bg-gray-50/50 flex flex-col md:flex-row items-start md:items-center justify-between gap-4"
-                >
-                  <div className="flex items-center gap-3">
-                    <div className="relative w-12 h-12 rounded-xl overflow-hidden bg-gray-200 shrink-0">
-                      <Image
-                        src={seller.logo_url}
-                        alt={seller.business_name}
-                        fill
-                        className="object-cover"
-                        sizes="48px"
-                      />
-                    </div>
-                    <div>
-                      <div className="flex items-center gap-2">
-                        <h4 className="font-bold text-sm text-gray-900">{seller.business_name}</h4>
-                        <span
-                          className={`px-2 py-0.5 text-[10px] font-bold rounded-full uppercase ${
-                            seller.verification_status === "verified_ugandan"
-                              ? "bg-emerald-100 text-emerald-800"
-                              : seller.verification_status === "pending"
-                              ? "bg-yellow-100 text-yellow-800"
-                              : "bg-red-100 text-red-800"
-                          }`}
-                        >
-                          {seller.verification_status.replace("_", " ")}
-                        </span>
-                      </div>
-                      <p className="text-xs text-gray-500">
-                        Owner: {seller.owner_name} • Phone: {seller.phone} • {seller.district} District
-                      </p>
-                      <p className="text-[11px] text-gray-600 mt-1 max-w-xl">
-                        {seller.business_description}
-                      </p>
-                    </div>
-                  </div>
-
-                  <div className="flex items-center gap-2 shrink-0 self-end md:self-center">
-                    {seller.verification_status !== "verified_ugandan" ? (
-                      <>
-                        <button
-                          onClick={() => handleApproveSeller(seller.id)}
-                          className="px-3 py-1.5 bg-emerald-700 hover:bg-emerald-800 text-white rounded-lg text-xs font-bold transition flex items-center gap-1 shadow-xs"
-                        >
-                          <CheckCircle2 size={14} />
-                          <span>Verify Ugandan Maker</span>
-                        </button>
-                        <button
-                          onClick={() => handleRejectSeller(seller.id)}
-                          className="px-3 py-1.5 border border-red-300 text-red-600 hover:bg-red-50 rounded-lg text-xs font-bold transition flex items-center gap-1"
-                        >
-                          <XCircle size={14} />
-                          <span>Reject</span>
-                        </button>
-                      </>
-                    ) : (
-                      <span className="text-xs text-emerald-800 font-bold flex items-center gap-1">
-                        <ShieldCheck size={16} /> Verified Active
-                      </span>
-                    )}
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
-
-        {/* Tab 3: Products Moderation */}
-        {activeTab === "products" && (
-          <div className="bg-white border border-gray-200 rounded-2xl p-5 shadow-2xs">
-            <h2 className="text-base font-black text-gray-900 mb-4">
-              All Marketplace Products ({productsList.length})
-            </h2>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
-              {productsList.map((p) => (
-                <div key={p.id} className="border border-gray-200 rounded-xl p-3 flex gap-3 text-xs bg-gray-50/40">
-                  <div className="relative w-16 h-16 rounded-lg overflow-hidden bg-gray-100 shrink-0">
-                    <Image
-                      src={p.images[0]?.image_url || "https://images.unsplash.com/photo-1544816155-12df9643f363?auto=format&fit=crop&w=200&q=80"}
-                      alt={p.name}
-                      fill
-                      className="object-cover"
-                      sizes="64px"
-                    />
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <h4 className="font-bold text-gray-900 truncate">{p.name}</h4>
-                    <p className="text-[11px] text-gray-500 font-bold">{formatUGX(p.price_ugx)}</p>
-                    <span className="inline-block mt-1 text-[10px] font-bold text-emerald-800 bg-emerald-50 px-1.5 py-0.2 rounded border border-emerald-200 uppercase">
-                      {p.verification_badge.replace("_", " ")}
-                    </span>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
+        {/* Carousel, category / subcategory pictures, support photo */}
+        {activeTab === "images" && <SiteContentManager />}
 
         {/* Tab 4: Platform Settings & Commercial Commissions */}
         {activeTab === "settings" && (

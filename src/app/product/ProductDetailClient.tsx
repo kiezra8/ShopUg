@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
-import { useParams, useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { 
   Heart, 
@@ -12,11 +12,13 @@ import {
   MapPin, 
   ChevronRight 
 } from "lucide-react";
-import { PRODUCTS, SELLERS } from "@/lib/data/store";
+import { useProducts } from "@/context/ProductsContext";
 import { mockDb } from "@/lib/data/mockDb";
 import { useCart } from "@/context/CartContext";
 import { useWishlist } from "@/context/WishlistContext";
 import { formatUGX } from "@/lib/utils/formatters";
+import { getWholesaleTerms } from "@/lib/utils/pricing";
+import { Product, PurchaseType } from "@/types/marketplace";
 import { Header } from "@/components/layout/Header";
 import { Footer } from "@/components/layout/Footer";
 import { BottomNavigation } from "@/components/layout/BottomNavigation";
@@ -26,13 +28,41 @@ import { ProductReviews } from "@/components/product/ProductReviews";
 import { DeliveryEstimator } from "@/components/product/DeliveryEstimator";
 import { ProductCard } from "@/components/product/ProductCard";
 
+/** Resolves ?slug= to a product from the live catalogue */
 export default function ProductDetailClient() {
-  const params = useParams();
-  const router = useRouter();
-  const slug = params?.slug as string;
+  const slug = useSearchParams().get("slug") || "";
+  const { getBySlug, loading } = useProducts();
+  const product = getBySlug(slug);
 
-  const product = PRODUCTS.find((p) => p.slug === slug) || PRODUCTS[0];
-  const seller = SELLERS.find((s) => s.id === product.seller_id) || SELLERS[0];
+  if (!product || product.status !== "active") {
+    return (
+      <div className="min-h-screen bg-white flex flex-col">
+        <Header />
+        <main className="flex-1 max-w-md mx-auto px-4 py-20 text-center">
+          {loading ? (
+            <p className="text-xs text-gray-400">Loading product…</p>
+          ) : (
+            <>
+              <h1 className="text-lg font-black text-gray-900">Product not found</h1>
+              <p className="text-xs text-gray-500 mt-1">It may have been removed or renamed.</p>
+              <Link href="/" className="inline-block mt-4 px-4 py-2 bg-green-700 text-white text-xs font-bold rounded-lg">
+                Back to shopping
+              </Link>
+            </>
+          )}
+        </main>
+        <Footer />
+        <BottomNavigation />
+      </div>
+    );
+  }
+
+  return <ProductDetailView key={product.id} product={product} />;
+}
+
+function ProductDetailView({ product }: { product: Product }) {
+  const router = useRouter();
+  const { products } = useProducts();
   const reviews = mockDb.getReviewsByProductId(product.id);
 
   const { addToCart } = useCart();
@@ -52,12 +82,22 @@ export default function ProductDetailClient() {
   });
 
   const [quantity, setQuantity] = useState(1);
+  const [purchaseType, setPurchaseType] = useState<PurchaseType>("retail");
+  const wholesale = getWholesaleTerms(product);
+  const minQty = purchaseType === "wholesale" ? wholesale.minQty : 1;
+  const unitPrice = purchaseType === "wholesale" ? wholesale.unitPrice : product.price_ugx;
+
+  const choosePurchaseType = (type: PurchaseType) => {
+    setPurchaseType(type);
+    if (type === "wholesale") setQuantity((q) => Math.max(q, wholesale.minQty));
+    else setQuantity(1);
+  };
   const [addedSuccess, setAddedSuccess] = useState(false);
 
   const isFavorited = isInWishlist(product.id);
 
   // Related products from same category
-  const relatedProducts = PRODUCTS.filter(
+  const relatedProducts = products.filter(
     (p) => p.category_id === product.category_id && p.id !== product.id
   ).slice(0, 4);
 
@@ -69,13 +109,13 @@ export default function ProductDetailClient() {
   };
 
   const handleAddToCart = () => {
-    addToCart(product, quantity, selectedVariants);
+    addToCart(product, quantity, selectedVariants, purchaseType);
     setAddedSuccess(true);
     setTimeout(() => setAddedSuccess(false), 2000);
   };
 
   const handleBuyNow = () => {
-    addToCart(product, quantity, selectedVariants);
+    addToCart(product, quantity, selectedVariants, purchaseType);
     router.push("/checkout");
   };
 
@@ -204,6 +244,45 @@ export default function ProductDetailClient() {
                 </div>
               ))}
 
+              {/* Retail or Wholesale */}
+              <div className="mb-4">
+                <span className="block text-xs font-bold text-gray-800 mb-2">Buying option:</span>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => choosePurchaseType("retail")}
+                    className={`text-left p-3 rounded-xl border transition ${
+                      purchaseType === "retail" ? "border-green-700 bg-green-50" : "border-gray-300 hover:border-gray-500"
+                    }`}
+                  >
+                    <span className="block text-sm font-black text-gray-900">Retail</span>
+                    <span className="block text-xs text-gray-600">{formatUGX(product.price_ugx)} each</span>
+                    <span className="block text-[11px] text-gray-500">Buy from 1 unit</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => wholesale.available && choosePurchaseType("wholesale")}
+                    disabled={!wholesale.available}
+                    className={`text-left p-3 rounded-xl border transition disabled:opacity-50 disabled:cursor-not-allowed ${
+                      purchaseType === "wholesale" ? "border-green-700 bg-green-50" : "border-gray-300 hover:border-gray-500"
+                    }`}
+                  >
+                    <span className="block text-sm font-black text-gray-900">
+                      Wholesale
+                      {wholesale.available && (
+                        <span className="ml-1.5 text-[10px] font-black text-white bg-red-600 px-1.5 py-0.5 rounded">
+                          -{wholesale.savingsPercent}%
+                        </span>
+                      )}
+                    </span>
+                    <span className="block text-xs text-gray-600">{formatUGX(wholesale.unitPrice)} each</span>
+                    <span className="block text-[11px] text-gray-500">
+                      {wholesale.available ? `Minimum ${wholesale.minQty} units` : "Not enough stock for wholesale"}
+                    </span>
+                  </button>
+                </div>
+              </div>
+
               {/* Quantity Selector and Stock Status */}
               <div className="flex items-center gap-4 mb-6">
                 <div>
@@ -212,7 +291,7 @@ export default function ProductDetailClient() {
                   </span>
                   <div className="flex items-center border border-gray-300 rounded-lg overflow-hidden bg-white">
                     <button
-                      onClick={() => setQuantity((q) => Math.max(1, q - 1))}
+                      onClick={() => setQuantity((q) => Math.max(minQty, q - 1))}
                       className="px-3 py-1.5 text-sm font-bold text-gray-600 hover:bg-gray-100 transition"
                     >
                       -
@@ -241,6 +320,11 @@ export default function ProductDetailClient() {
                   )}
                 </div>
               </div>
+
+              <p className="text-xs text-gray-700 -mt-3 mb-5">
+                {purchaseType === "wholesale" ? "Wholesale" : "Retail"} total:{" "}
+                <strong className="text-gray-900">{formatUGX(unitPrice * quantity)}</strong>
+              </p>
 
               {/* Action Buttons: Add to Cart, Buy Now, Wishlist */}
               <div className="flex items-center gap-3 mb-6">
@@ -284,37 +368,15 @@ export default function ProductDetailClient() {
               </div>
             </div>
 
-            {/* Seller Information Card */}
-            <div className="bg-white border border-gray-200 rounded-xl p-4 shadow-2xs">
-              <div className="flex items-center justify-between mb-2">
-                <div className="flex items-center gap-2.5">
-                  <div className="p-2 bg-green-50 text-green-800 rounded-lg">
-                    <Store size={18} />
-                  </div>
-                  <div>
-                    <div className="flex items-center gap-1.5">
-                      <Link
-                        href={`/stores/${seller.slug}`}
-                        className="font-bold text-sm text-gray-900 hover:text-green-800 transition"
-                      >
-                        {seller.business_name}
-                      </Link>
-                      <Check size={14} className="text-green-700" />
-                    </div>
-                    <span className="text-[11px] text-gray-500">{seller.business_location}</span>
-                  </div>
-                </div>
-
-                <Link
-                  href={`/stores/${seller.slug}`}
-                  className="px-3 py-1 border border-gray-300 hover:border-green-700 hover:text-green-800 text-xs font-semibold rounded-md transition"
-                >
-                  Visit Store
-                </Link>
+            {/* Manufacturer — business name only */}
+            <div className="bg-white border border-gray-200 rounded-xl p-4 shadow-2xs flex items-center gap-2.5">
+              <div className="p-2 bg-green-50 text-green-800 rounded-lg">
+                <Store size={18} />
               </div>
-              <p className="text-[11px] text-gray-600 line-clamp-2 leading-relaxed">
-                {seller.business_description}
-              </p>
+              <div>
+                <span className="block text-[11px] text-gray-500">Manufacturer</span>
+                <span className="block font-bold text-sm text-gray-900">{product.manufacturer || "Made in Uganda"}</span>
+              </div>
             </div>
           </div>
         </div>

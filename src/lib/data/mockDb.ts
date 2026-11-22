@@ -1,21 +1,15 @@
 import { 
-  Product, 
-  Seller, 
   Order, 
   SupportTicket, 
   PlatformSettings, 
   Review, 
   PaymentMethod,
-  UgandanOriginType,
-  VerificationStatus,
   SellerOrderFulfillment,
   CartItem
 } from "@/types/marketplace";
-import { PRODUCTS, SELLERS, INITIAL_PLATFORM_SETTINGS } from "./store";
+import { INITIAL_PLATFORM_SETTINGS } from "./store";
 
 class MarketplaceStore {
-  private products: Product[] = [...PRODUCTS];
-  private sellers: Seller[] = [...SELLERS];
   private orders: Order[] = [];
   private tickets: SupportTicket[] = [];
   private reviews: Review[] = [
@@ -86,7 +80,7 @@ class MarketplaceStore {
             order_id: "ord-1001",
             product_id: "prod-1",
             product_name: "Mount Elgon AA Reserve Arabica Coffee (500g)",
-            product_image: "https://images.unsplash.com/photo-1587734195503-904fca47e0e9?auto=format&fit=crop&w=400&q=80",
+            product_image: "",
             seller_id: "seller-1",
             seller_name: "Mount Elgon Coffee Cooperative",
             quantity: 1,
@@ -98,7 +92,7 @@ class MarketplaceStore {
             order_id: "ord-1001",
             product_id: "prod-4",
             product_name: "Raw Wild Rwenzori Forest Honey (1kg)",
-            product_image: "https://images.unsplash.com/photo-1587049352847-4a222e784d38?auto=format&fit=crop&w=400&q=80",
+            product_image: "",
             seller_id: "seller-3",
             seller_name: "Rwenzori Pure Apiaries",
             quantity: 1,
@@ -135,120 +129,12 @@ class MarketplaceStore {
   }
 
   // Products
-  getProducts(): Product[] {
-    return this.products;
-  }
-
-  getProductBySlug(slug: string): Product | undefined {
-    return this.products.find((p) => p.slug === slug);
-  }
-
-  getProductById(id: string): Product | undefined {
-    return this.products.find((p) => p.id === id);
-  }
-
-  getProductsByCategory(categorySlug: string): Product[] {
-    return this.products.filter((p) => {
-      // Find category
-      return p.category_name?.toLowerCase().includes(categorySlug.replace("-", " "));
-    });
-  }
-
-  addProduct(product: Omit<Product, "id" | "created_at" | "sales_count" | "rating" | "review_count">): Product {
-    const newProduct: Product = {
-      ...product,
-      id: `prod-${Date.now()}`,
-      created_at: new Date().toISOString(),
-      sales_count: 0,
-      rating: 5.0,
-      review_count: 0,
-    };
-    this.products.unshift(newProduct);
-    return newProduct;
-  }
-
-  updateProduct(id: string, updates: Partial<Product>): Product | null {
-    const index = this.products.findIndex((p) => p.id === id);
-    if (index === -1) return null;
-    this.products[index] = { ...this.products[index], ...updates };
-    return this.products[index];
-  }
-
-  deleteProduct(id: string): boolean {
-    const initialLen = this.products.length;
-    this.products = this.products.filter((p) => p.id !== id);
-    return this.products.length < initialLen;
-  }
-
-  // Sellers
-  getSellers(): Seller[] {
-    return this.sellers;
-  }
-
-  getSellerBySlug(slug: string): Seller | undefined {
-    return this.sellers.find((s) => s.slug === slug);
-  }
-
-  getSellerById(id: string): Seller | undefined {
-    return this.sellers.find((s) => s.id === id);
-  }
-
-  registerSeller(data: {
-    business_name: string;
-    owner_name: string;
-    email: string;
-    phone: string;
-    business_location: string;
-    district: string;
-    business_description: string;
-    registration_number?: string;
-    origin_type: UgandanOriginType;
-  }): Seller {
-    const slug = data.business_name.toLowerCase().replace(/[^a-z0-9]+/g, "-");
-    const newSeller: Seller = {
-      id: `seller-${Date.now()}`,
-      ...data,
-      slug,
-      logo_url: "https://images.unsplash.com/photo-1544816155-12df9643f363?auto=format&fit=crop&w=200&q=80",
-      banner_url: "https://images.unsplash.com/photo-1522202176988-66273c2fd55f?auto=format&fit=crop&w=1200&q=80",
-      verification_status: "pending",
-      rating: 5.0,
-      rating_count: 0,
-      product_count: 0,
-      commission_rate: this.settings.default_commission_rate,
-      is_active: false,
-      joined_date: new Date().toISOString().split("T")[0],
-      whatsapp_number: data.phone,
-    };
-    this.sellers.push(newSeller);
-    return newSeller;
-  }
-
-  updateSellerStatus(id: string, status: VerificationStatus, isActive?: boolean): Seller | null {
-    const seller = this.sellers.find((s) => s.id === id);
-    if (!seller) return null;
-    seller.verification_status = status;
-    if (typeof isActive === "boolean") {
-      seller.is_active = isActive;
-    } else if (status === "approved" || status === "verified_ugandan") {
-      seller.is_active = true;
-    }
-    return seller;
-  }
-
-  // Orders
   getOrders(): Order[] {
     return this.orders;
   }
 
   getOrderById(id: string): Order | undefined {
     return this.orders.find((o) => o.id === id || o.order_number === id);
-  }
-
-  getOrdersBySeller(sellerId: string): Order[] {
-    return this.orders.filter((o) => 
-      o.items.some((i) => i.seller_id === sellerId)
-    );
   }
 
   createOrder(data: {
@@ -279,8 +165,9 @@ class MarketplaceStore {
         product_name: c.product.name,
         product_image: c.product.images[0]?.image_url || "",
         variant_description: c.selected_variant ? Object.values(c.selected_variant).filter(Boolean).join(" / ") : undefined,
-        seller_id: c.product.seller_id,
-        seller_name: c.product.seller?.business_name || "Ugandan Vendor",
+        // No sellers — group fulfilment by manufacturer name; UG Made (admin) fulfils every order
+        seller_id: c.product.manufacturer || c.product.seller_id || "miu",
+        seller_name: c.product.manufacturer || c.product.seller?.business_name || "UG Made",
         quantity: c.quantity,
         unit_price_ugx: c.unit_price_ugx,
         total_price_ugx: lineTotal,
@@ -298,15 +185,14 @@ class MarketplaceStore {
 
     const sellerFulfillments: SellerOrderFulfillment[] = Object.entries(sellerGroups).map(([sId, sItems], idx) => {
       const sSubtotal = sItems.reduce((sum, item) => sum + item.total_price_ugx, 0);
-      const seller = this.getSellerById(sId);
-      const commRate = seller?.commission_rate || this.settings.default_commission_rate;
+      const commRate = this.settings.default_commission_rate;
       const commissionAmount = Math.round(sSubtotal * commRate);
       const payoutAmount = sSubtotal - commissionAmount;
 
       return {
         id: `ful-${orderId}-${idx + 1}`,
         seller_id: sId,
-        seller_name: seller?.business_name || sItems[0].seller_name,
+        seller_name: sItems[0].seller_name,
         subtotal_ugx: sSubtotal,
         commission_amount_ugx: commissionAmount,
         payout_amount_ugx: payoutAmount,
@@ -344,15 +230,6 @@ class MarketplaceStore {
 
     this.orders.unshift(newOrder);
 
-    // Update product stock & sales count
-    items.forEach((item) => {
-      const prod = this.getProductById(item.product_id);
-      if (prod) {
-        prod.inventory_quantity = Math.max(0, prod.inventory_quantity - item.quantity);
-        prod.sales_count += item.quantity;
-      }
-    });
-
     return newOrder;
   }
 
@@ -363,17 +240,6 @@ class MarketplaceStore {
     return order;
   }
 
-  updateSellerFulfillmentStatus(orderId: string, sellerId: string, status: SellerOrderFulfillment["fulfillment_status"], notes?: string): boolean {
-    const order = this.orders.find((o) => o.id === orderId);
-    if (!order) return false;
-    const ful = order.seller_fulfillments.find((f) => f.seller_id === sellerId);
-    if (!ful) return false;
-    ful.fulfillment_status = status;
-    if (notes) ful.tracking_notes = notes;
-    return true;
-  }
-
-  // Reviews
   getReviewsByProductId(productId: string): Review[] {
     return this.reviews.filter((r) => r.product_id === productId);
   }
@@ -385,15 +251,6 @@ class MarketplaceStore {
       created_at: new Date().toISOString(),
     };
     this.reviews.unshift(newRev);
-
-    // update product rating
-    const prod = this.getProductById(review.product_id);
-    if (prod) {
-      const prodRevs = this.getReviewsByProductId(prod.id);
-      const avg = prodRevs.reduce((acc, r) => acc + r.rating, 0) / prodRevs.length;
-      prod.rating = parseFloat(avg.toFixed(1));
-      prod.review_count = prodRevs.length;
-    }
 
     return newRev;
   }

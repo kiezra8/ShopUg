@@ -1,11 +1,14 @@
 "use client";
 
 import React, { useState, useMemo, Suspense } from "react";
-import Image from "next/image";
+import { SafeImage } from "@/components/ui/SafeImage";
+import { useSiteContent } from "@/context/SiteContentContext";
+import { siteImageKey } from "@/lib/data/siteService";
 import { useParams, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { ChevronRight } from "lucide-react";
-import { CATEGORIES, PRODUCTS } from "@/lib/data/store";
+import { CATEGORIES } from "@/lib/data/store";
+import { useProducts } from "@/context/ProductsContext";
 import { Header } from "@/components/layout/Header";
 import { Footer } from "@/components/layout/Footer";
 import { BottomNavigation } from "@/components/layout/BottomNavigation";
@@ -21,6 +24,8 @@ function CategoryContent() {
   const [selectedSub, setSelectedSub] = useState<string>(initialSub);
   const [sortBy, setSortBy] = useState<string>("popular");
   const [priceRange, setPriceRange] = useState<string>("all");
+  const { products: PRODUCTS } = useProducts();
+  const { imageFor } = useSiteContent();
 
   const filteredProducts = useMemo(() => {
     let result = PRODUCTS.filter((p) => p.category_id === category.id || p.category_name === category.name);
@@ -59,7 +64,7 @@ function CategoryContent() {
     }
 
     return result;
-  }, [category, selectedSub, priceRange, sortBy]);
+  }, [PRODUCTS, category, selectedSub, priceRange, sortBy]);
 
   return (
     <main className="flex-1 max-w-7xl mx-auto px-4 sm:px-6 py-6 w-full">
@@ -79,8 +84,8 @@ function CategoryContent() {
       {/* Category Header Banner with Image */}
       <div className="relative rounded-2xl overflow-hidden bg-gray-900 text-white mb-6">
         <div className="relative h-32 sm:h-44 w-full">
-          <Image
-            src={category.image_url}
+          <SafeImage
+            src={imageFor(siteImageKey.category(category.id))}
             alt={category.name}
             fill
             className="object-cover opacity-40"
@@ -152,8 +157,8 @@ function CategoryContent() {
                       : "border-transparent group-hover:border-green-500"
                   }`}
                 >
-                  <Image
-                    src={sub.image_url}
+                  <SafeImage
+                    src={imageFor(siteImageKey.subcategory(sub.id))}
                     alt={sub.name}
                     fill
                     className="object-cover"

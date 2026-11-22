@@ -4,6 +4,7 @@ import React from "react";
 import { useParams } from "next/navigation";
 import Link from "next/link";
 import Image from "next/image";
+import { SafeImage } from "@/components/ui/SafeImage";
 import { 
   CheckCircle2, 
   Store, 
@@ -23,7 +24,7 @@ export default function OrderClient() {
   const order = mockDb.getOrderById(orderIdOrNum) || mockDb.getOrders()[0];
 
   const steps = [
-    { title: "Order Placed", desc: "Received & verified by MIU", done: true },
+    { title: "Order Placed", desc: "Received & verified by UG Made", done: true },
     { title: "Vendor Confirmed", desc: "Locally packaged by artisan/farmer", done: true },
     { title: "Dispatched", desc: "Handed to courier partner", done: order.order_status !== "placed" },
     { title: "In Transit", desc: "En route across Uganda", done: order.order_status === "in_transit" || order.order_status === "delivered" },
@@ -134,7 +135,7 @@ export default function OrderClient() {
                       <div key={item.id} className="flex items-center justify-between text-xs bg-white p-2.5 rounded-lg border border-gray-100">
                         <div className="flex items-center gap-3">
                           <div className="relative w-10 h-10 rounded-md overflow-hidden bg-gray-100 shrink-0">
-                            <Image
+                            <SafeImage
                               src={item.product_image}
                               alt={item.product_name}
                               fill
@@ -205,7 +206,7 @@ export default function OrderClient() {
             href="/"
             className="inline-flex items-center gap-2 px-6 py-3 bg-green-700 hover:bg-green-800 text-white font-bold text-xs sm:text-sm rounded-xl transition shadow-md"
           >
-            <span>Continue Shopping on MIU</span>
+            <span>Continue Shopping on UG Made</span>
             <ArrowRight size={16} />
           </Link>
         </div>

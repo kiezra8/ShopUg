@@ -4,6 +4,9 @@ import "./globals.css";
 import { CartProvider } from "@/context/CartContext";
 import { WishlistProvider } from "@/context/WishlistContext";
 import { AuthProvider } from "@/context/AuthContext";
+import { LanguageProvider } from "@/context/LanguageContext";
+import { ProductsProvider } from "@/context/ProductsContext";
+import { SiteContentProvider } from "@/context/SiteContentContext";
 
 const inter = Inter({
   subsets: ["latin"],
@@ -19,13 +22,15 @@ export const viewport: Viewport = {
 };
 
 export const metadata: Metadata = {
+  metadataBase: new URL("https://miu.ug"),
+  applicationName: "UG Made",
   referrer: "no-referrer",
-  title: "MIU — Made In Uganda | Everything Ugandan, In One Marketplace",
+  title: "UG Made — Made In Uganda | Everything Ugandan, In One Marketplace",
   description:
     "Official digital marketplace dedicated exclusively to authentic Ugandan products. Shop coffee, kitenge fashion, handcrafted crafts, organic produce, footwear, and locally manufactured goods nationwide.",
   keywords: [
     "Made In Uganda",
-    "MIU",
+    "UG Made",
     "Uganda marketplace",
     "Buy Ugandan",
     "Ugandan coffee",
@@ -35,14 +40,15 @@ export const metadata: Metadata = {
     "Rwenzori honey",
     "Ugandan electronics",
   ],
-  authors: [{ name: "MIU Made in Uganda Ltd" }],
+  authors: [{ name: "UG Made Ltd" }],
   openGraph: {
-    title: "MIU — Made In Uganda Marketplace",
+    title: "UG Made — Made In Uganda Marketplace",
     description: "Everything Ugandan, in one marketplace. Authentic products directly from local farmers, artisans, and manufacturers.",
     url: "https://miu.ug",
-    siteName: "MIU Marketplace",
+    siteName: "UG Made Marketplace",
     locale: "en_UG",
     type: "website",
+    images: [{ url: "/logo.png", width: 512, height: 512, alt: "UG Made — Made In Uganda" }],
   },
   manifest: "/manifest.json",
   robots: {
@@ -59,13 +65,19 @@ export default function RootLayout({
   return (
     <html lang="en" className={inter.variable}>
       <body className="antialiased min-h-screen bg-white text-gray-900 font-sans">
-        <AuthProvider>
-          <WishlistProvider>
-            <CartProvider>
-              {children}
-            </CartProvider>
-          </WishlistProvider>
-        </AuthProvider>
+        <LanguageProvider>
+          <AuthProvider>
+            <ProductsProvider>
+              <SiteContentProvider>
+                <WishlistProvider>
+                  <CartProvider>
+                    {children}
+                  </CartProvider>
+                </WishlistProvider>
+              </SiteContentProvider>
+            </ProductsProvider>
+          </AuthProvider>
+        </LanguageProvider>
       </body>
     </html>
   );
