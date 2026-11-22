@@ -129,8 +129,11 @@ function ChatThread({ conversationUserId, viewerRole, title, subtitle, onBack, o
   const recordingTimerRef = useRef<NodeJS.Timeout | null>(null);
   const callTimerRef = useRef<NodeJS.Timeout | null>(null);
   const recorderRef = useRef<MediaRecorder | null>(null);
-  const chunksRef = useRef<Blob[]>([]);
-  const discardRef = useRef(false);
+  // Each recording keeps its own audio and its own "cancelled" flag (see startRecording)
+  const discardRef = useRef<{ discard: boolean } | null>(null);
+  // True while the microphone is starting — extra taps are ignored so a second recording
+  // can't start on top of the first one
+  const startingRef = useRef(false);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const orderSentRef = useRef(false);
   // Latest reply target, read when a voice note finishes recording
@@ -258,16 +261,20 @@ function ChatThread({ conversationUserId, viewerRole, title, subtitle, onBack, o
 
   // Voice Note Recording (real microphone audio, stored in Supabase Storage)
   const startRecording = async () => {
+    // Ignore extra taps while the microphone is starting or already recording
+    if (startingRef.current || (recorderRef.current && recorderRef.current.state !== "inactive")) return;
     setSendError(null);
     if (typeof window === "undefined" || !navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") {
       setSendError("This browser can't record voice notes. Open UG Made in Chrome or Safari, or type your message.");
       return;
     }
 
+    startingRef.current = true;
     let stream: MediaStream;
     try {
       stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
     } catch (err) {
+      startingRef.current = false;
       const name = (err as { name?: string })?.name;
       setSendError(
         name === "NotAllowedError" || name === "SecurityError"
@@ -295,27 +302,40 @@ function ChatThread({ conversationUserId, viewerRole, title, subtitle, onBack, o
     try {
       recorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
     } catch {
+      startingRef.current = false;
       stream.getTracks().forEach((t) => t.stop());
       setSendError("This browser can't record voice notes. Open UG Made in Chrome or Safari, or type your message.");
       return;
     }
 
+    // This recording's own audio pieces and cancel flag — nothing else can empty them.
+    // (Before, all recordings shared one list, so a second start wiped the first recording's
+    // audio and only its tiny 5-byte ending was uploaded.)
+    const chunks: Blob[] = [];
+    const control = { discard: false };
     recorderRef.current = recorder;
-    chunksRef.current = [];
-    discardRef.current = false;
+    discardRef.current = control;
+
     recorder.ondataavailable = (ev) => {
-      if (ev.data && ev.data.size > 0) chunksRef.current.push(ev.data);
+      if (ev.data && ev.data.size > 0) chunks.push(ev.data);
+    };
+    recorder.onerror = () => {
+      control.discard = true;
+      setSendError("Recording stopped unexpectedly. Please try again.");
     };
     recorder.onstop = async () => {
       stream.getTracks().forEach((t) => t.stop());
       const seconds = recordingSecondsRef.current;
-      if (discardRef.current) return;
-      if (!chunksRef.current.length) {
-        setSendError("The voice note was empty. Hold the recording for at least a second and try again.");
+      if (control.discard) return;
+
+      const type = (recorder.mimeType || mimeType || "audio/webm").split(";")[0];
+      const blob = new Blob(chunks, { type });
+      // A real voice note is several kilobytes; anything tiny has no sound in it — don't send it
+      if (blob.size < 1500) {
+        setSendError("The voice note didn't record properly. Hold the microphone a little longer and try again.");
         return;
       }
-      const type = (recorder.mimeType || mimeType || "audio/webm").split(";")[0];
-      const blob = new Blob(chunksRef.current, { type });
+
       setSending(true);
       try {
         let path: string;
@@ -342,6 +362,7 @@ function ChatThread({ conversationUserId, viewerRole, title, subtitle, onBack, o
 
     // Collect the recording in 1-second pieces so nothing is lost when it stops
     recorder.start(1000);
+    startingRef.current = false;
     setIsRecording(true);
     setRecordingSeconds(0);
     recordingSecondsRef.current = 0;
@@ -352,7 +373,7 @@ function ChatThread({ conversationUserId, viewerRole, title, subtitle, onBack, o
   };
 
   const stopRecorder = (discard: boolean) => {
-    discardRef.current = discard;
+    if (discardRef.current) discardRef.current.discard = discard;
     setIsRecording(false);
     if (recordingTimerRef.current) clearInterval(recordingTimerRef.current);
     if (recorderRef.current && recorderRef.current.state !== "inactive") recorderRef.current.stop();
@@ -380,9 +401,15 @@ function ChatThread({ conversationUserId, viewerRole, title, subtitle, onBack, o
     const audio = new Audio(url);
     audioRef.current = audio;
     audio.onended = () => setPlayingVoiceId(null);
-    audio.onerror = () => setPlayingVoiceId(null);
+    audio.onerror = () => {
+      setPlayingVoiceId(null);
+      setSendError("This voice note can't be played — it didn't record properly.");
+    };
     setPlayingVoiceId(msg.id);
-    audio.play().catch(() => setPlayingVoiceId(null));
+    audio.play().catch(() => {
+      setPlayingVoiceId(null);
+      setSendError("This voice note can't be played on this phone.");
+    });
   };
 
   useEffect(
@@ -390,6 +417,9 @@ function ChatThread({ conversationUserId, viewerRole, title, subtitle, onBack, o
       audioRef.current?.pause();
       if (recordingTimerRef.current) clearInterval(recordingTimerRef.current);
       if (callTimerRef.current) clearInterval(callTimerRef.current);
+      // Leaving the chat while recording: throw the recording away and switch the microphone off
+      if (discardRef.current) discardRef.current.discard = true;
+      if (recorderRef.current && recorderRef.current.state !== "inactive") recorderRef.current.stop();
     },
     []
   );
