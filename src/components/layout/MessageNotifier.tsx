@@ -7,7 +7,7 @@
 // Works on any page while the app is open (fully closed apps would need push notifications).
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { MessageCircle, X, BellRing } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { ChatMessage, fetchCustomerProfile, subscribeToMessages } from "@/lib/chat/chatService";
@@ -63,6 +63,9 @@ function playRingtone(bursts = 3) {
 
 export function MessageNotifier() {
   const router = useRouter();
+  const pathname = usePathname();
+  // On chat screens the typing bar is at the bottom — keep the alerts offer at the top there
+  const onChat = pathname?.startsWith("/chat");
   const { user, isAdmin } = useAuth();
   const userId = user?.id ?? null;
   const [alert, setAlert] = useState<Alert | null>(null);
@@ -209,7 +212,7 @@ export function MessageNotifier() {
 
       {/* One-time offer to enable alerts when the app is in the background */}
       {showPrompt && !alert && (
-        <div className="fixed bottom-20 md:bottom-4 inset-x-3 sm:inset-x-auto sm:right-4 sm:w-80 z-[90]">
+        <div className={`fixed ${onChat ? "top-16" : "bottom-20 md:bottom-4"} inset-x-3 sm:inset-x-auto sm:right-4 sm:w-80 z-[90]`}>
           <div className="flex items-center gap-2.5 bg-white border border-gray-200 rounded-2xl shadow-xl p-3">
             <BellRing size={20} className="text-emerald-700 shrink-0" />
             <p className="flex-1 text-xs text-gray-700">

@@ -120,6 +120,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     };
   }, [supabase, loadProfile]);
 
+  // Ask the browser to keep this site's saved data (including the login) permanently,
+  // so the phone doesn't clear it to free up space — people stay signed in.
+  useEffect(() => {
+    if (!user?.id || typeof navigator === "undefined" || !navigator.storage?.persist) return;
+    navigator.storage
+      .persisted()
+      .then((already) => (already ? true : navigator.storage.persist()))
+      .catch(() => {});
+  }, [user?.id]);
+
   const isAdmin = user?.role === "admin";
 
   const switchRole = (newRole: UserRole) => {

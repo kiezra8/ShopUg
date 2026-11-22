@@ -51,7 +51,7 @@ export const HeroCarousel: React.FC = () => {
 
   if (!count) {
     // Nothing set up yet: keep the space while loading, otherwise show no carousel
-    return loading ? <div className="w-full bg-gray-100 animate-pulse" style={{ height: "clamp(220px, 55vw, 560px)" }} /> : null;
+    return loading ? <div className="w-full bg-gray-100 animate-pulse" style={{ height: "clamp(250px, 66vw, 620px)" }} /> : null;
   }
 
   return (
@@ -74,7 +74,7 @@ export const HeroCarousel: React.FC = () => {
           <div
             key={slide.id}
             className="w-full shrink-0 relative flex items-end"
-            style={{ height: "clamp(220px, 55vw, 560px)" }}
+            style={{ height: "clamp(250px, 66vw, 620px)" }}
             aria-hidden={currentSlide !== index}
           >
             {/* Background image */}
