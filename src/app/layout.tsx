@@ -22,6 +22,8 @@ export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   maximumScale: 5,
+  // Android: the page shrinks when the keyboard opens (instead of being pushed up)
+  interactiveWidget: "resizes-content",
 };
 
 export const metadata: Metadata = {

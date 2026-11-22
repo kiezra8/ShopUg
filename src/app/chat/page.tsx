@@ -26,6 +26,7 @@ import {
   X
 } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
+import { ChatScreen } from "@/components/chat/ChatScreen";
 import {
   ChatMessage,
   ChatRole,
@@ -93,6 +94,7 @@ function ChatThread({ conversationUserId, viewerRole, title, subtitle, onBack, o
   const [callDuration, setCallDuration] = useState(0);
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
   const recordingTimerRef = useRef<NodeJS.Timeout | null>(null);
   const callTimerRef = useRef<NodeJS.Timeout | null>(null);
   const recorderRef = useRef<MediaRecorder | null>(null);
@@ -138,7 +140,9 @@ function ChatThread({ conversationUserId, viewerRole, title, subtitle, onBack, o
   }, [conversationUserId, otherRole, addMessage]);
 
   useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+    // Scroll only the message list (never the page, which would move the header)
+    const el = listRef.current;
+    if (el) el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
   }, [messages, isRecording]);
 
   const send = useCallback(
@@ -292,13 +296,18 @@ function ChatThread({ conversationUserId, viewerRole, title, subtitle, onBack, o
 
   /** Jump to the original message when a quote is tapped */
   const jumpTo = (id: string) => {
-    document.getElementById(`msg-${id}`)?.scrollIntoView({ behavior: "smooth", block: "center" });
+    const target = document.getElementById(`msg-${id}`);
+    const list = listRef.current;
+    if (target && list) {
+      const top = target.offsetTop - list.offsetTop - list.clientHeight / 2 + target.clientHeight / 2;
+      list.scrollTo({ top: Math.max(0, top), behavior: "smooth" });
+    }
     setHighlightId(id);
     setTimeout(() => setHighlightId((h) => (h === id ? null : h)), 1600);
   };
 
   return (
-    <div className="h-[100dvh] bg-[#0b141a] sm:bg-gray-100 flex flex-col overflow-hidden">
+    <ChatScreen className="bg-[#0b141a] sm:bg-gray-100">
       {/* Container */}
       <div className="flex-1 min-h-0 w-full max-w-2xl mx-auto flex flex-col bg-[#efeae2] shadow-2xl relative overflow-hidden">
 
@@ -361,6 +370,7 @@ function ChatThread({ conversationUserId, viewerRole, title, subtitle, onBack, o
 
         {/* ── Chat Messages Stream Area with WhatsApp Wallpaper Pattern ── */}
         <div
+          ref={listRef}
           className="flex-1 min-h-0 p-3 sm:p-4 overflow-y-auto overscroll-contain space-y-3"
           style={{
             backgroundColor: "#efeae2",
@@ -726,7 +736,7 @@ function ChatThread({ conversationUserId, viewerRole, title, subtitle, onBack, o
         </div>
       )}
 
-    </div>
+    </ChatScreen>
   );
 }
 
@@ -753,7 +763,7 @@ function AdminInbox({ onOpen }: { onOpen: (c: Conversation) => void }) {
   }, [load]);
 
   return (
-    <div className="h-[100dvh] bg-[#0b141a] sm:bg-gray-100 flex flex-col overflow-hidden">
+    <ChatScreen className="bg-[#0b141a] sm:bg-gray-100">
       <div className="flex-1 min-h-0 w-full max-w-2xl mx-auto flex flex-col bg-white shadow-2xl">
         <header className="shrink-0 z-30 bg-[#075E54] text-white px-3 py-3 flex items-center gap-2 shadow-md">
           <button onClick={() => (window.history.length > 1 ? router.back() : router.push("/"))} className="p-1 hover:bg-black/15 rounded-full" aria-label="Go back">
@@ -806,7 +816,7 @@ function AdminInbox({ onOpen }: { onOpen: (c: Conversation) => void }) {
           </ul>
         )}
       </div>
-    </div>
+    </ChatScreen>
   );
 }
 
