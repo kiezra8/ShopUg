@@ -259,39 +259,96 @@ function ChatThread({ conversationUserId, viewerRole, title, subtitle, onBack, o
   // Voice Note Recording (real microphone audio, stored in Supabase Storage)
   const startRecording = async () => {
     setSendError(null);
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      const recorder = new MediaRecorder(stream);
-      recorderRef.current = recorder;
-      chunksRef.current = [];
-      discardRef.current = false;
-      recorder.ondataavailable = (ev) => ev.data.size && chunksRef.current.push(ev.data);
-      recorder.onstop = async () => {
-        stream.getTracks().forEach((t) => t.stop());
-        const seconds = recordingSecondsRef.current;
-        if (discardRef.current || !chunksRef.current.length) return;
-        const blob = new Blob(chunksRef.current, { type: recorder.mimeType || "audio/webm" });
-        setSending(true);
-        try {
-          const path = await uploadVoiceNote(conversationUserId, blob);
-          await send({ audioPath: path, audioDuration: Math.max(seconds, 1), replyToId: replyToRef.current?.id });
-        } catch {
-          setSendError("Voice note not sent. Check your connection and try again.");
-        } finally {
-          setSending(false);
-        }
-      };
-      recorder.start();
-      setIsRecording(true);
-      setRecordingSeconds(0);
-      recordingSecondsRef.current = 0;
-      recordingTimerRef.current = setInterval(() => {
-        recordingSecondsRef.current += 1;
-        setRecordingSeconds(recordingSecondsRef.current);
-      }, 1000);
-    } catch {
-      setSendError("Microphone access was blocked. Allow the microphone to send voice notes.");
+    if (typeof window === "undefined" || !navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") {
+      setSendError("This browser can't record voice notes. Open UG Made in Chrome or Safari, or type your message.");
+      return;
     }
+
+    let stream: MediaStream;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+    } catch (err) {
+      const name = (err as { name?: string })?.name;
+      setSendError(
+        name === "NotAllowedError" || name === "SecurityError"
+          ? "Microphone access is blocked. Allow the microphone for this site (tap the lock icon in the address bar), then try again."
+          : name === "NotFoundError"
+          ? "No microphone was found on this device."
+          : name === "NotReadableError"
+          ? "Your microphone is being used by another app. Close it and try again."
+          : "Couldn't start the microphone. Please try again."
+      );
+      return;
+    }
+
+    // Choose a recording format this phone really supports (Android/Chrome: webm, iPhone: mp4)
+    const preferred = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4", "audio/ogg;codecs=opus", "audio/aac"];
+    const mimeType = preferred.find((t) => {
+      try {
+        return MediaRecorder.isTypeSupported(t);
+      } catch {
+        return false;
+      }
+    });
+
+    let recorder: MediaRecorder;
+    try {
+      recorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
+    } catch {
+      stream.getTracks().forEach((t) => t.stop());
+      setSendError("This browser can't record voice notes. Open UG Made in Chrome or Safari, or type your message.");
+      return;
+    }
+
+    recorderRef.current = recorder;
+    chunksRef.current = [];
+    discardRef.current = false;
+    recorder.ondataavailable = (ev) => {
+      if (ev.data && ev.data.size > 0) chunksRef.current.push(ev.data);
+    };
+    recorder.onstop = async () => {
+      stream.getTracks().forEach((t) => t.stop());
+      const seconds = recordingSecondsRef.current;
+      if (discardRef.current) return;
+      if (!chunksRef.current.length) {
+        setSendError("The voice note was empty. Hold the recording for at least a second and try again.");
+        return;
+      }
+      const type = (recorder.mimeType || mimeType || "audio/webm").split(";")[0];
+      const blob = new Blob(chunksRef.current, { type });
+      setSending(true);
+      try {
+        let path: string;
+        try {
+          path = await uploadVoiceNote(conversationUserId, blob);
+        } catch (err) {
+          const msg = (err as { message?: string })?.message || "";
+          throw new Error(
+            /row-level security|unauthorized|not authorized/i.test(msg)
+              ? "Your session expired — please sign in again to send voice notes."
+              : /bucket/i.test(msg)
+              ? "Voice notes aren't set up on the server yet."
+              : "Couldn't upload the voice note. Check your internet connection and try again."
+          );
+        }
+        const ok = await send({ audioPath: path, audioDuration: Math.max(seconds, 1), replyToId: replyToRef.current?.id });
+        if (!ok) throw new Error("Voice note not sent. Check your connection and try again.");
+      } catch (err) {
+        setSendError(err instanceof Error ? err.message : "Voice note not sent. Please try again.");
+      } finally {
+        setSending(false);
+      }
+    };
+
+    // Collect the recording in 1-second pieces so nothing is lost when it stops
+    recorder.start(1000);
+    setIsRecording(true);
+    setRecordingSeconds(0);
+    recordingSecondsRef.current = 0;
+    recordingTimerRef.current = setInterval(() => {
+      recordingSecondsRef.current += 1;
+      setRecordingSeconds(recordingSecondsRef.current);
+    }, 1000);
   };
 
   const stopRecorder = (discard: boolean) => {
