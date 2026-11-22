@@ -38,16 +38,12 @@ export const CategoryGrid: React.FC = () => {
                 className="object-cover object-center group-hover:scale-108 transition-transform duration-500"
                 sizes="(max-width: 640px) 20vw, (max-width: 1024px) 20vw, 15vw"
               />
-              {/* Gradient overlay for readability */}
-              <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/25 to-transparent opacity-90 group-hover:opacity-95 transition-opacity" />
-
-              {/* Title inside card at bottom */}
-              <div className="absolute inset-x-1 bottom-1 sm:inset-x-2 sm:bottom-2 text-center">
-                <span className="text-[10px] sm:text-xs md:text-sm font-bold text-white leading-tight drop-shadow-md line-clamp-2">
-                  {cat.name}
-                </span>
-              </div>
             </div>
+
+            {/* Name below the card — small and minimal */}
+            <span className="mt-1.5 w-full text-center text-[10px] sm:text-xs font-medium text-gray-700 leading-tight line-clamp-2 group-hover:text-green-700 transition-colors">
+              {cat.name}
+            </span>
           </Link>
         ))}
       </div>

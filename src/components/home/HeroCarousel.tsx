@@ -87,9 +87,10 @@ export const HeroCarousel: React.FC = () => {
                 className="object-cover object-center"
                 sizes="100vw"
               />
-              {/* Soft shade in the bottom-left corner behind the words */}
-              <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-transparent" />
-              <div className="absolute inset-0 bg-gradient-to-r from-black/50 via-transparent to-transparent" />
+              {/* Light shade low on the left, just enough for the title to read */}
+              {slide.title && (
+                <div className="absolute inset-0 bg-gradient-to-tr from-black/60 via-black/10 to-transparent" />
+              )}
             </div>
 
             {/* Tap anywhere on the slide to follow its link */}
@@ -97,36 +98,19 @@ export const HeroCarousel: React.FC = () => {
               <Link href={slide.link_url} className="absolute inset-0 z-10" aria-label={slide.title || "Open"} tabIndex={currentSlide === index ? 0 : -1} />
             )}
 
-            {/* Words: bottom-left, Uganda flag accent + "Buy Uganda, Build Uganda" campaign line */}
-            <div className="relative z-[5] w-[85%] sm:w-full sm:max-w-xl pl-5 pr-3 sm:pl-10 md:pl-16 pb-9 sm:pb-12 text-left pointer-events-none">
-              {/* Uganda flag stripe */}
-              <div className="flex h-1 w-14 sm:w-16 rounded-full overflow-hidden mb-2 sm:mb-3 shadow-sm" aria-hidden="true">
-                <span className="flex-1 bg-black" />
-                <span className="flex-1 bg-yellow-400" />
-                <span className="flex-1 bg-red-600" />
-              </div>
-
-              {/* Campaign line (hidden when the title already says it) */}
-              {!/build uganda/i.test(slide.title) && (
-                <p className="text-[10px] sm:text-xs font-bold uppercase tracking-[0.2em] text-white/85 mb-1 drop-shadow">
-                  Buy Uganda · Build Uganda
-                </p>
-              )}
-
-              {/* Title */}
-              {slide.title && (
-                <h1 className="text-2xl sm:text-3xl md:text-4xl lg:text-5xl font-black text-white leading-[1.1] tracking-tight drop-shadow-lg">
+            {/* Title only — bottom-left, clean */}
+            {slide.title && (
+              <div className="relative z-[5] w-[80%] sm:max-w-lg pl-5 pr-3 sm:pl-10 md:pl-14 pb-8 sm:pb-11 text-left pointer-events-none">
+                <div className="flex h-[3px] w-10 sm:w-12 rounded-full overflow-hidden mb-2.5" aria-hidden="true">
+                  <span className="flex-1 bg-black" />
+                  <span className="flex-1 bg-yellow-400" />
+                  <span className="flex-1 bg-red-600" />
+                </div>
+                <h1 className="text-xl sm:text-3xl md:text-4xl font-bold text-white leading-tight tracking-tight [text-shadow:0_1px_12px_rgba(0,0,0,0.35)]">
                   {slide.title}
                 </h1>
-              )}
-
-              {/* Subtitle with a thin yellow rule on its left */}
-              {slide.subtitle && (
-                <p className="mt-2 sm:mt-3 border-l-2 border-yellow-400 pl-2.5 text-white/90 text-xs sm:text-sm md:text-base font-medium leading-snug max-w-md drop-shadow">
-                  {slide.subtitle}
-                </p>
-              )}
-            </div>
+              </div>
+            )}
           </div>
         ))}
       </div>
