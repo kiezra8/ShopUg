@@ -4,6 +4,7 @@
 
 import { createClient } from "@/lib/supabase/client";
 import { Product, ProductImage, ProductVariant } from "@/types/marketplace";
+import { prepareImageForUpload } from "@/lib/utils/imageFile";
 
 const SELECT =
   "*, product_images(id, image_url, storage_path, alt_text, angle, is_primary, position), product_variants(id, name, type, value, price_adjustment_ugx, inventory_quantity, sku, position)";
@@ -189,7 +190,8 @@ export async function deleteProduct(product: Product): Promise<void> {
 }
 
 /** Upload a product photo to Storage and return its public URL + storage path (admin only) */
-export async function uploadProductImage(file: File): Promise<{ url: string; path: string }> {
+export async function uploadProductImage(picked: File): Promise<{ url: string; path: string }> {
+  const file = await prepareImageForUpload(picked);
   const supabase = createClient();
   const ext = (file.name.split(".").pop() || "jpg").toLowerCase().replace(/[^a-z0-9]/g, "") || "jpg";
   const path = `products/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;

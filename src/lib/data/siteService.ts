@@ -3,6 +3,7 @@
 
 import { createClient } from "@/lib/supabase/client";
 import { HeroSlide } from "@/types/marketplace";
+import { prepareImageForUpload } from "@/lib/utils/imageFile";
 
 export interface SiteImage {
   key: string;
@@ -84,8 +85,9 @@ export async function clearSiteImage(img: SiteImage): Promise<void> {
 }
 
 /** Upload a picture to the site-images bucket (admin only) */
-export async function uploadSiteImage(file: File, folder: "hero" | "categories" | "site"): Promise<{ url: string; path: string }> {
-  if (file.size > 5 * 1024 * 1024) throw new Error("Photos must be under 5 MB.");
+export async function uploadSiteImage(picked: File, folder: "hero" | "categories" | "site"): Promise<{ url: string; path: string }> {
+  // Carousel photos are kept larger so they stay sharp across the full width
+  const file = await prepareImageForUpload(picked, folder === "hero" ? 2000 : 1200);
   const supabase = createClient();
   const ext = (file.name.split(".").pop() || "jpg").toLowerCase().replace(/[^a-z0-9]/g, "") || "jpg";
   const path = `${folder}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;

@@ -144,13 +144,34 @@ function ProductEditor({ initial, isNew, onClose, onSaved }: EditorProps) {
 
   const handleUpload = async (i: number, file?: File) => {
     if (!file) return;
-    if (file.size > 5 * 1024 * 1024) return setError("Photos must be under 5 MB.");
     setError(null);
     setUploading(i);
     try {
       const { url, path } = await uploadProductImage(file);
       setUploadedPaths((list) => [...list, path]);
       updateImage(i, { image_url: url, storage_path: path });
+    } catch (e) {
+      setError(`Upload failed: ${friendlySaveError(e)}`);
+    } finally {
+      setUploading(null);
+    }
+  };
+
+  /** Pick several photos from the gallery at once: fills empty angle slots first, then adds more */
+  const handleMultiUpload = async (files: FileList | null) => {
+    if (!files?.length) return;
+    setError(null);
+    setUploading(-1);
+    let next = [...images];
+    try {
+      for (const file of Array.from(files)) {
+        const { url, path } = await uploadProductImage(file);
+        setUploadedPaths((list) => [...list, path]);
+        const empty = next.findIndex((img) => !img.image_url);
+        if (empty !== -1) next = next.map((img, k) => (k === empty ? { ...img, image_url: url, storage_path: path } : img));
+        else next = [...next, { id: `new-${Date.now()}-${next.length}`, image_url: url, storage_path: path, alt_text: "", is_primary: false }];
+        setImages(next);
+      }
     } catch (e) {
       setError(`Upload failed: ${friendlySaveError(e)}`);
     } finally {
@@ -329,74 +350,98 @@ function ProductEditor({ initial, isNew, onClose, onSaved }: EditorProps) {
             </div>
           </div>
 
-          {/* Photos */}
+          {/* Photos — chosen from the phone / computer gallery */}
           <div className={section}>
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between gap-2">
               <h3 className={h3}>Photos</h3>
               <span className="text-[11px] text-gray-500">{images.filter((i) => i.image_url).length} / 5 angles · first photo is the main one</span>
             </div>
-            <div className="space-y-2">
+
+            {/* Pick several at once */}
+            <label
+              className={`flex items-center justify-center gap-2 w-full py-3 rounded-xl border-2 border-dashed text-sm font-bold cursor-pointer transition ${
+                uploading !== null ? "border-gray-300 text-gray-400" : "border-emerald-600 text-emerald-800 hover:bg-emerald-50"
+              }`}
+            >
+              {uploading === -1 ? <Loader2 size={18} className="animate-spin" /> : <ImageIcon size={18} />}
+              {uploading === -1 ? "Uploading photos…" : "Choose photos from gallery"}
+              <input
+                type="file"
+                accept="image/*"
+                multiple
+                className="hidden"
+                disabled={uploading !== null}
+                onChange={(e) => {
+                  handleMultiUpload(e.target.files);
+                  e.target.value = "";
+                }}
+              />
+            </label>
+
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
               {images.map((img, i) => (
-                <div key={img.id || i} className="flex gap-2 items-start bg-gray-50 border border-gray-200 rounded-lg p-2">
-                  <div className="w-16 h-16 shrink-0 rounded-md overflow-hidden bg-gray-200 flex items-center justify-center">
+                <div key={img.id || i} className="bg-gray-50 border border-gray-200 rounded-lg p-1.5 flex flex-col gap-1.5">
+                  {/* Tap the square to choose / change this photo from the gallery */}
+                  <label className="relative aspect-square rounded-md overflow-hidden bg-gray-200 flex items-center justify-center cursor-pointer group">
                     {img.image_url ? (
                       // eslint-disable-next-line @next/next/no-img-element
                       <img src={img.image_url} alt="" className="w-full h-full object-cover" />
                     ) : (
-                      <ImageIcon size={20} className="text-gray-400" />
+                      <span className="flex flex-col items-center text-gray-500 text-[11px] font-semibold">
+                        <Upload size={20} className="mb-1" /> Choose photo
+                      </span>
                     )}
-                  </div>
-                  <div className="flex-1 min-w-0 grid grid-cols-1 sm:grid-cols-2 gap-1.5">
-                    <select
-                      className={input}
-                      value={img.angle || ""}
-                      onChange={(e) => updateImage(i, { angle: (e.target.value || undefined) as ProductImageAngle | undefined })}
-                      aria-label="Angle"
-                    >
-                      <option value="">No angle</option>
-                      {(Object.keys(ANGLE_LABELS) as ProductImageAngle[]).map((a) => (
-                        <option key={a} value={a}>
-                          {ANGLE_LABELS[a]}
-                        </option>
-                      ))}
-                    </select>
+                    {img.image_url && (
+                      <span className="absolute inset-x-0 bottom-0 bg-black/55 text-white text-[10px] font-bold py-1 text-center opacity-90 group-hover:opacity-100">
+                        Change photo
+                      </span>
+                    )}
+                    {i === 0 && img.image_url && (
+                      <span className="absolute top-1 left-1 bg-emerald-700 text-white text-[9px] font-black uppercase px-1.5 py-0.5 rounded">Main</span>
+                    )}
+                    {uploading === i && (
+                      <span className="absolute inset-0 bg-white/70 flex items-center justify-center">
+                        <Loader2 size={20} className="animate-spin text-emerald-700" />
+                      </span>
+                    )}
                     <input
-                      className={input}
-                      value={img.alt_text}
-                      onChange={(e) => updateImage(i, { alt_text: e.target.value })}
-                      placeholder="Description (alt text)"
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      disabled={uploading !== null}
+                      onChange={(e) => {
+                        handleUpload(i, e.target.files?.[0]);
+                        e.target.value = "";
+                      }}
                     />
-                    <input
-                      className={`${input} sm:col-span-2`}
-                      value={img.image_url}
-                      onChange={(e) => updateImage(i, { image_url: e.target.value, storage_path: undefined })}
-                      placeholder="Upload a photo or paste an image URL"
-                    />
-                  </div>
-                  <div className="flex flex-col gap-1 shrink-0">
-                    <label className="p-1.5 rounded-md border border-emerald-700 text-emerald-800 hover:bg-emerald-50 cursor-pointer" title="Upload photo">
-                      {uploading === i ? <Loader2 size={14} className="animate-spin" /> : <Upload size={14} />}
-                      <input
-                        type="file"
-                        accept="image/jpeg,image/png,image/webp"
-                        className="hidden"
-                        disabled={uploading !== null}
-                        onChange={(e) => handleUpload(i, e.target.files?.[0])}
-                      />
-                    </label>
-                    <button type="button" onClick={() => moveImage(i, -1)} className="p-1.5 rounded-md border border-gray-300 hover:bg-white" aria-label="Move up">
-                      <ArrowUp size={14} />
+                  </label>
+                  <select
+                    className={input}
+                    value={img.angle || ""}
+                    onChange={(e) => updateImage(i, { angle: (e.target.value || undefined) as ProductImageAngle | undefined })}
+                    aria-label="Angle"
+                  >
+                    <option value="">No angle</option>
+                    {(Object.keys(ANGLE_LABELS) as ProductImageAngle[]).map((a) => (
+                      <option key={a} value={a}>
+                        {ANGLE_LABELS[a]}
+                      </option>
+                    ))}
+                  </select>
+                  <div className="flex gap-1 justify-between">
+                    <button type="button" onClick={() => moveImage(i, -1)} className="flex-1 p-1.5 rounded-md border border-gray-300 hover:bg-white flex justify-center" aria-label="Move earlier">
+                      <ArrowUp size={13} className="-rotate-90 sm:rotate-0" />
                     </button>
-                    <button type="button" onClick={() => moveImage(i, 1)} className="p-1.5 rounded-md border border-gray-300 hover:bg-white" aria-label="Move down">
-                      <ArrowDown size={14} />
+                    <button type="button" onClick={() => moveImage(i, 1)} className="flex-1 p-1.5 rounded-md border border-gray-300 hover:bg-white flex justify-center" aria-label="Move later">
+                      <ArrowDown size={13} className="-rotate-90 sm:rotate-0" />
                     </button>
                     <button
                       type="button"
                       onClick={() => setImages(images.filter((_, k) => k !== i))}
-                      className="p-1.5 rounded-md border border-red-200 text-red-600 hover:bg-red-50"
+                      className="flex-1 p-1.5 rounded-md border border-red-200 text-red-600 hover:bg-red-50 flex justify-center"
                       aria-label="Remove photo"
                     >
-                      <Trash2 size={14} />
+                      <Trash2 size={13} />
                     </button>
                   </div>
                 </div>
@@ -407,7 +452,7 @@ function ProductEditor({ initial, isNew, onClose, onSaved }: EditorProps) {
               onClick={() => setImages([...images, { id: `new-${Date.now()}`, image_url: "", alt_text: "", is_primary: false }])}
               className="text-xs font-bold text-emerald-800 flex items-center gap-1"
             >
-              <Plus size={14} /> Add photo
+              <Plus size={14} /> Add another photo slot
             </button>
           </div>
 

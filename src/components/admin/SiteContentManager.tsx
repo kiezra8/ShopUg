@@ -46,14 +46,14 @@ function Thumb({ url, className = "w-16 h-16" }: { url?: string; className?: str
 }
 
 /** "Upload" button that hands back the chosen file */
-function UploadButton({ busy, onFile, label = "Upload" }: { busy: boolean; onFile: (f: File) => void; label?: string }) {
+function UploadButton({ busy, onFile, label = "Choose photo" }: { busy: boolean; onFile: (f: File) => void; label?: string }) {
   return (
     <label className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-emerald-700 text-emerald-800 text-[11px] font-bold cursor-pointer hover:bg-emerald-50 shrink-0">
       {busy ? <Loader2 size={13} className="animate-spin" /> : <Upload size={13} />}
       {label}
       <input
         type="file"
-        accept="image/jpeg,image/png,image/webp"
+        accept="image/*"
         className="hidden"
         disabled={busy}
         onChange={(e) => {
@@ -214,7 +214,7 @@ function CarouselManager({ onChanged }: { onChanged: () => void }) {
               <div className="flex flex-col sm:flex-row gap-3">
                 <div className="flex sm:flex-col items-center gap-2">
                   <Thumb url={slide.image_url} className="w-32 h-16 sm:w-40 sm:h-20" />
-                  <UploadButton busy={busyId === slide.id} onFile={(f) => upload(slide, f)} label={slide.image_url ? "Replace" : "Upload"} />
+                  <UploadButton busy={busyId === slide.id} onFile={(f) => upload(slide, f)} label={slide.image_url ? "Change photo" : "Choose photo"} />
                 </div>
                 <div className="flex-1 grid grid-cols-1 sm:grid-cols-2 gap-2">
                   <input className={`${input} sm:col-span-2`} value={slide.title} onChange={(e) => update(slide.id, { title: e.target.value })} placeholder="Title" />
@@ -316,7 +316,7 @@ function ImageRow({
     <div className="flex items-center gap-3 py-2">
       <Thumb url={current?.image_url} className="w-12 h-12" />
       <span className="flex-1 min-w-0 text-xs font-semibold text-gray-800 truncate">{label}</span>
-      <UploadButton busy={busy} onFile={replace} label={current ? "Replace" : "Upload"} />
+      <UploadButton busy={busy} onFile={replace} label={current ? "Change photo" : "Choose photo"} />
       {current && (
         <button onClick={clear} disabled={busy} className="p-1.5 rounded-md border border-red-200 text-red-600 hover:bg-red-50" aria-label={`Remove picture for ${label}`}>
           <Trash2 size={13} />
