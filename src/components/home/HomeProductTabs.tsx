@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState, useMemo, useEffect } from "react";
-import { TrendingUp, Grid, Zap, Timer } from "lucide-react";
+import { Zap, Timer } from "lucide-react";
 import { Product } from "@/types/marketplace";
 import { ProductCard } from "@/components/product/ProductCard";
 import { AllProductsCatalog } from "@/components/home/AllProductsCatalog";
@@ -46,11 +46,10 @@ export const HomeProductTabs: React.FC<HomeProductTabsProps> = ({ products }) =>
           onClick={() => setActiveTab("trending")}
           className={`flex items-center gap-1.5 py-3 px-3 sm:px-5 font-black text-xs sm:text-sm uppercase tracking-tight rounded-t-xl transition-all whitespace-nowrap border-b-2 ${
             activeTab === "trending"
-              ? "border-green-700 text-green-800 bg-green-50/60"
-              : "border-transparent text-gray-500 hover:text-black hover:bg-gray-50"
+              ? "border-green-700 text-green-700 bg-green-50/60"
+              : "border-transparent text-green-700 hover:bg-green-50/40"
           }`}
         >
-          <TrendingUp size={16} className={activeTab === "trending" ? "text-green-700" : "text-gray-400"} />
           <span>Trending Products</span>
         </button>
 
@@ -58,11 +57,10 @@ export const HomeProductTabs: React.FC<HomeProductTabsProps> = ({ products }) =>
           onClick={() => setActiveTab("all")}
           className={`flex items-center gap-1.5 py-3 px-3 sm:px-5 font-black text-xs sm:text-sm uppercase tracking-tight rounded-t-xl transition-all whitespace-nowrap border-b-2 ${
             activeTab === "all"
-              ? "border-green-700 text-green-800 bg-green-50/60"
-              : "border-transparent text-gray-500 hover:text-black hover:bg-gray-50"
+              ? "border-blue-600 text-blue-600 bg-blue-50/60"
+              : "border-transparent text-blue-600 hover:bg-blue-50/40"
           }`}
         >
-          <Grid size={16} className={activeTab === "all" ? "text-green-700" : "text-gray-400"} />
           <span>All Products</span>
         </button>
 
@@ -71,10 +69,9 @@ export const HomeProductTabs: React.FC<HomeProductTabsProps> = ({ products }) =>
           className={`flex items-center gap-1.5 py-3 px-3 sm:px-5 font-black text-xs sm:text-sm uppercase tracking-tight rounded-t-xl transition-all whitespace-nowrap border-b-2 ${
             activeTab === "discounts"
               ? "border-red-600 text-red-600 bg-red-50/60"
-              : "border-transparent text-gray-500 hover:text-black hover:bg-gray-50"
+              : "border-transparent text-red-600 hover:bg-red-50/40"
           }`}
         >
-          <Zap size={16} className={activeTab === "discounts" ? "text-red-600 fill-current" : "text-gray-400"} />
           <span>Discounts</span>
         </button>
       </div>
