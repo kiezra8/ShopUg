@@ -637,6 +637,9 @@ export function ProductManager() {
   const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<string>("all");
+  // Browse by category → subcategory so the right product is easy to find among many
+  const [categoryFilter, setCategoryFilter] = useState<string>("all");
+  const [subFilter, setSubFilter] = useState<string>("all");
   const [editing, setEditing] = useState<{ product: Product; isNew: boolean } | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
 
@@ -661,9 +664,42 @@ export function ProductManager() {
     return products.filter(
       (p) =>
         (statusFilter === "all" || p.status === statusFilter) &&
+        (categoryFilter === "all" || p.category_id === categoryFilter) &&
+        (subFilter === "all" || p.subcategory_id === subFilter) &&
         (!q || p.name.toLowerCase().includes(q) || (p.manufacturer || "").toLowerCase().includes(q) || p.sku.toLowerCase().includes(q))
     );
-  }, [products, query, statusFilter]);
+  }, [products, query, statusFilter, categoryFilter, subFilter]);
+
+  const countIn = (catId: string) => products.filter((p) => p.category_id === catId).length;
+  const activeCategory = CATEGORIES.find((c) => c.id === categoryFilter);
+
+  // Group the visible products: category → subcategory
+  const groups = useMemo(() => {
+    const out: { key: string; title: string; items: Product[] }[] = [];
+    for (const cat of CATEGORIES) {
+      for (const sub of cat.subcategories) {
+        const items = filtered.filter((p) => p.category_id === cat.id && p.subcategory_id === sub.id);
+        if (items.length) out.push({ key: sub.id, title: `${cat.name} › ${sub.name}`, items });
+      }
+      const loose = filtered.filter((p) => p.category_id === cat.id && !cat.subcategories.some((s) => s.id === p.subcategory_id));
+      if (loose.length) out.push({ key: `${cat.id}-other`, title: `${cat.name} › Other`, items: loose });
+    }
+    const uncategorised = filtered.filter((p) => !CATEGORIES.some((c) => c.id === p.category_id));
+    if (uncategorised.length) out.push({ key: "none", title: "No category", items: uncategorised });
+    return out;
+  }, [filtered]);
+
+  const newProductInCategory = () => {
+    const base = emptyProduct();
+    if (activeCategory) {
+      base.category_id = activeCategory.id;
+      base.category_name = activeCategory.name;
+      const sub = activeCategory.subcategories.find((s) => s.id === subFilter) || activeCategory.subcategories[0];
+      base.subcategory_id = sub?.id || "";
+      base.subcategory_name = sub?.name;
+    }
+    setEditing({ product: base, isNew: true });
+  };
 
   const handleSaved = (saved: Product) => {
     setProducts((list) => {
@@ -697,13 +733,62 @@ export function ProductManager() {
             <RefreshCw size={15} className={loading ? "animate-spin" : ""} />
           </button>
           <button
-            onClick={() => setEditing({ product: emptyProduct(), isNew: true })}
+            onClick={newProductInCategory}
             className="px-4 py-2 bg-emerald-700 hover:bg-emerald-800 text-white rounded-lg text-xs font-black flex items-center gap-1.5"
           >
             <Plus size={15} /> Add product
           </button>
         </div>
       </div>
+
+      {/* Categories */}
+      <div className="flex gap-1.5 overflow-x-auto no-scrollbar pb-2 mb-2">
+        <button
+          onClick={() => {
+            setCategoryFilter("all");
+            setSubFilter("all");
+          }}
+          className={`shrink-0 px-3 py-1.5 rounded-full text-xs font-bold border transition ${
+            categoryFilter === "all" ? "bg-emerald-700 text-white border-emerald-700" : "bg-white text-gray-700 border-gray-300 hover:border-gray-500"
+          }`}
+        >
+          All ({products.length})
+        </button>
+        {CATEGORIES.map((c) => (
+          <button
+            key={c.id}
+            onClick={() => {
+              setCategoryFilter(c.id);
+              setSubFilter("all");
+            }}
+            className={`shrink-0 px-3 py-1.5 rounded-full text-xs font-bold border transition ${
+              categoryFilter === c.id ? "bg-emerald-700 text-white border-emerald-700" : "bg-white text-gray-700 border-gray-300 hover:border-gray-500"
+            }`}
+          >
+            {c.name} ({countIn(c.id)})
+          </button>
+        ))}
+      </div>
+
+      {/* Subcategories of the chosen category */}
+      {activeCategory && (
+        <div className="flex gap-1.5 overflow-x-auto no-scrollbar pb-2 mb-3">
+          {[{ id: "all", name: "All subcategories" }, ...activeCategory.subcategories].map((sc) => {
+            const n = sc.id === "all" ? countIn(activeCategory.id) : products.filter((p) => p.subcategory_id === sc.id).length;
+            return (
+              <button
+                key={sc.id}
+                onClick={() => setSubFilter(sc.id)}
+                className={`shrink-0 px-2.5 py-1 rounded-full text-[11px] font-semibold border transition ${
+                  subFilter === sc.id ? "bg-gray-900 text-white border-gray-900" : "bg-gray-50 text-gray-700 border-gray-200 hover:border-gray-400"
+                }`}
+              >
+                {sc.name} ({n})
+              </button>
+            );
+          })}
+        </div>
+      )}
 
       <div className="flex flex-col sm:flex-row gap-2 mb-4">
         <div className="relative flex-1">
@@ -727,50 +812,77 @@ export function ProductManager() {
           <Loader2 size={20} className="animate-spin" />
         </div>
       ) : filtered.length === 0 ? (
-        <p className="text-xs text-gray-500 text-center py-10">No products{query || statusFilter !== "all" ? " match these filters" : " yet — add your first one"}.</p>
+        <p className="text-xs text-gray-500 text-center py-10">No products{query || statusFilter !== "all" || categoryFilter !== "all" ? " in this view" : " yet — add your first one"}.</p>
       ) : (
-        <ul className="divide-y divide-gray-100">
-          {filtered.map((p) => (
-            <li key={p.id} className="py-3 flex items-center gap-3">
-              <div className="w-14 h-14 rounded-lg overflow-hidden bg-gray-100 shrink-0">
-                {p.images[0]?.image_url && (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img src={p.images[0].image_url} alt="" className="w-full h-full object-cover" />
-                )}
+        <div className="space-y-6">
+          {groups.map((g) => (
+            <section key={g.key}>
+              <h3 className="text-xs font-black text-gray-500 uppercase tracking-wider mb-2">
+                {g.title} <span className="text-gray-400">({g.items.length})</span>
+              </h3>
+              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
+                {g.items.map((p) => (
+                  <div key={p.id} className="border border-gray-200 rounded-xl overflow-hidden bg-white flex flex-col">
+                    {/* Main photo — tap to edit */}
+                    <button
+                      type="button"
+                      onClick={() => setEditing({ product: p, isNew: false })}
+                      className="relative aspect-square bg-gray-100 group"
+                      aria-label={`Edit ${p.name}`}
+                    >
+                      {p.images[0]?.image_url ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img src={p.images[0].image_url} alt={p.name} className="w-full h-full object-cover group-hover:opacity-90" />
+                      ) : (
+                        <span className="absolute inset-0 flex items-center justify-center text-gray-400">
+                          <ImageIcon size={24} />
+                        </span>
+                      )}
+                      {p.status !== "active" && (
+                        <span className="absolute top-1.5 left-1.5 text-[10px] font-black uppercase bg-gray-900/80 text-white px-1.5 py-0.5 rounded">
+                          {p.status}
+                        </span>
+                      )}
+                    </button>
+
+                    {/* All photos of this product */}
+                    {p.images.length > 1 && (
+                      <div className="flex gap-1 px-1.5 pt-1.5 overflow-x-auto no-scrollbar">
+                        {p.images.map((img) => (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img key={img.id} src={img.image_url} alt="" className="w-8 h-8 rounded object-cover shrink-0 border border-gray-200" />
+                        ))}
+                      </div>
+                    )}
+
+                    <div className="p-2 flex-1 flex flex-col">
+                      <p className="text-xs font-bold text-gray-900 line-clamp-2">{p.name}</p>
+                      <p className="text-[11px] text-gray-500 mt-0.5">
+                        {formatUGX(p.price_ugx)} · {p.inventory_quantity} in stock
+                      </p>
+                      <div className="flex gap-1.5 mt-2">
+                        <button
+                          onClick={() => setEditing({ product: p, isNew: false })}
+                          className="flex-1 py-1.5 rounded-lg border border-gray-300 hover:bg-gray-50 text-gray-800 text-[11px] font-bold flex items-center justify-center gap-1"
+                        >
+                          <Pencil size={13} /> Edit
+                        </button>
+                        <button
+                          onClick={() => handleDelete(p)}
+                          disabled={deletingId === p.id}
+                          className="p-1.5 rounded-lg border border-red-200 hover:bg-red-50 text-red-600"
+                          aria-label={`Delete ${p.name}`}
+                        >
+                          {deletingId === p.id ? <Loader2 size={13} className="animate-spin" /> : <Trash2 size={13} />}
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                ))}
               </div>
-              <div className="flex-1 min-w-0">
-                <p className="text-sm font-bold text-gray-900 truncate">{p.name}</p>
-                <p className="text-[11px] text-gray-500 truncate">
-                  {p.manufacturer || "—"} · {formatUGX(p.price_ugx)} · {p.inventory_quantity} in stock · {p.images.length} photo{p.images.length === 1 ? "" : "s"}
-                </p>
-                <span
-                  className={`inline-block mt-0.5 text-[10px] font-bold uppercase px-1.5 rounded ${
-                    p.status === "active" ? "bg-emerald-50 text-emerald-800" : "bg-gray-100 text-gray-600"
-                  }`}
-                >
-                  {p.status}
-                </span>
-              </div>
-              <div className="flex gap-1.5 shrink-0">
-                <button
-                  onClick={() => setEditing({ product: p, isNew: false })}
-                  className="p-2 rounded-lg border border-gray-300 hover:bg-gray-50 text-gray-700"
-                  aria-label={`Edit ${p.name}`}
-                >
-                  <Pencil size={15} />
-                </button>
-                <button
-                  onClick={() => handleDelete(p)}
-                  disabled={deletingId === p.id}
-                  className="p-2 rounded-lg border border-red-200 hover:bg-red-50 text-red-600"
-                  aria-label={`Delete ${p.name}`}
-                >
-                  {deletingId === p.id ? <Loader2 size={15} className="animate-spin" /> : <Trash2 size={15} />}
-                </button>
-              </div>
-            </li>
+            </section>
           ))}
-        </ul>
+        </div>
       )}
 
       {editing && (

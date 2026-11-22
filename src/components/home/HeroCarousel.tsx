@@ -73,22 +73,29 @@ export const HeroCarousel: React.FC = () => {
         {HERO_SLIDES.map((slide, index) => (
           <div
             key={slide.id}
-            className="w-full shrink-0 relative flex items-end sm:items-center"
+            className="w-full shrink-0 relative flex items-end"
             style={{ height: "clamp(220px, 55vw, 560px)" }}
             aria-hidden={currentSlide !== index}
           >
             {/* Background image */}
             <div className="absolute inset-0">
+              {/* Blurred copy fills the empty sides so any photo shape looks good */}
+              <div className="absolute inset-0 scale-110 blur-2xl opacity-60" aria-hidden="true">
+                <SafeImage src={slide.image_url} alt="" fill className="object-cover" sizes="100vw" />
+              </div>
+              {/* The full photo — never cropped */}
               <SafeImage
                 src={slide.image_url}
                 alt={slide.title || "UG Made"}
                 fill
                 priority={index === 0}
-                className="object-cover object-center"
+                className="object-contain object-center"
                 sizes="100vw"
               />
-              {/* Gradient: strong on bottom for mobile, left-side for desktop */}
-              <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/50 to-black/10 sm:bg-gradient-to-r sm:from-black/80 sm:via-black/50 sm:to-transparent" />
+              {/* Light shade only behind the text, so the photo stays clearly visible */}
+              {(slide.title || slide.subtitle || slide.badge_text) && (
+                <div className="absolute inset-x-0 bottom-0 h-1/2 bg-gradient-to-t from-black/70 via-black/25 to-transparent" />
+              )}
             </div>
 
             {/* Tap anywhere on the slide to follow its link */}
@@ -97,7 +104,7 @@ export const HeroCarousel: React.FC = () => {
             )}
 
             {/* Clean minimal slide content (no buttons, few words) */}
-            <div className="relative z-[5] w-full sm:max-w-xl px-5 sm:px-10 md:px-16 pb-6 sm:pb-0 sm:py-8 pointer-events-none">
+            <div className="relative z-[5] w-full sm:max-w-xl px-5 sm:px-10 md:px-16 pb-8 sm:pb-10 pointer-events-none">
               {/* Pill badge */}
               {slide.badge_text && (
                 <div className="inline-block mb-1.5">

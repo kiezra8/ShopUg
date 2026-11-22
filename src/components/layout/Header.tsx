@@ -9,7 +9,6 @@ import {
   ShoppingCart, 
   Heart, 
   User, 
-  Store, 
   Headphones, 
   SlidersHorizontal,
   ChevronDown,
@@ -18,7 +17,8 @@ import {
   TrendingUp,
   MessageCircle,
   Mic,
-  Sparkles
+  Sparkles,
+  LogIn
 } from "lucide-react";
 import { useCart } from "@/context/CartContext";
 import { useWishlist } from "@/context/WishlistContext";
@@ -35,14 +35,13 @@ export const Header: React.FC = () => {
   const router = useRouter();
   const { totalItems } = useCart();
   const { totalWishlistItems } = useWishlist();
-  const { user, role, switchRole, logout, isAdmin } = useAuth();
+  const { user, role, switchRole, isAdmin } = useAuth();
   const { products } = useProducts();
 
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedCategory, setSelectedCategory] = useState("all");
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [isMobileSearchOpen, setIsMobileSearchOpen] = useState(false);
-  const [isUserMenuOpen, setIsUserMenuOpen] = useState(false);
   const [isVoiceModalOpen, setIsVoiceModalOpen] = useState(false);
   const [aiTranslatedText, setAiTranslatedText] = useState("");
   const [detectedLang, setDetectedLang] = useState("");
@@ -192,7 +191,7 @@ export const Header: React.FC = () => {
         <div className="max-w-7xl mx-auto px-4 sm:px-6 py-3">
           <div className="flex items-center justify-between gap-3 md:gap-6">
             {/* Logo */}
-            <Link href="/" className="flex items-center gap-2 shrink-0 group">
+            <Link href="/" className="flex items-center gap-2 shrink min-w-0 group">
               {/* Brand logo (public/logo.png) */}
               <Image
                 src="/logo.png"
@@ -203,7 +202,7 @@ export const Header: React.FC = () => {
                 className="w-10 h-10 sm:w-11 sm:h-11 object-contain group-hover:scale-105 transition-transform"
               />
               <div className="flex flex-col">
-                <span className="font-extrabold text-xl sm:text-2xl tracking-tight text-gray-900 leading-none">
+                <span translate="no" className="font-extrabold text-xl sm:text-2xl tracking-tight text-gray-900 leading-none whitespace-nowrap">
                   UG<span className="text-emerald-700"> Made</span>
                 </span>
                 <span className="text-[9px] sm:text-[10px] font-semibold text-gray-500 uppercase tracking-widest mt-0.5">
@@ -418,14 +417,15 @@ export const Header: React.FC = () => {
                 <span>Live Chat</span>
               </Link>
 
-              {/* Admin link if role is admin */}
-              {role === "admin" && (
+              {/* Admin panel — only for the admin account */}
+              {isAdmin && (
                 <Link
                   href="/admin"
-                  className="hidden lg:inline-flex items-center gap-1 text-xs font-semibold px-3 py-2 rounded-lg bg-gray-900 text-white hover:bg-gray-800 transition"
+                  className="inline-flex items-center gap-1 text-xs font-semibold p-2 lg:px-3 rounded-lg bg-gray-900 text-white hover:bg-gray-800 transition"
+                  aria-label="Admin Panel"
                 >
-                  <SlidersHorizontal size={14} />
-                  <span>Admin Panel</span>
+                  <SlidersHorizontal size={15} />
+                  <span className="hidden lg:inline">Admin Panel</span>
                 </Link>
               )}
 
@@ -457,85 +457,17 @@ export const Header: React.FC = () => {
                 )}
               </Link>
 
-              {/* Account Dropdown */}
-              <div className="relative">
-                <button
-                  onClick={() => setIsUserMenuOpen(!isUserMenuOpen)}
-                  className="flex items-center gap-1.5 p-1.5 sm:px-2.5 sm:py-1.5 rounded-lg hover:bg-gray-100 text-gray-700 transition"
-                  aria-label="Account Menu"
-                >
-                  <div className="w-8 h-8 rounded-full bg-gray-200 flex items-center justify-center text-gray-700 font-bold text-xs">
-                    {user?.full_name ? user.full_name[0] : <User size={16} />}
-                  </div>
-                  <span className="hidden sm:inline-block text-xs font-medium text-gray-900 truncate max-w-[90px]">
-                    {user ? user.full_name.split(" ")[0] : "Account"}
-                  </span>
-                  <ChevronDown size={14} className="text-gray-400 hidden sm:block" />
-                </button>
-
-                {/* Dropdown Menu */}
-                {isUserMenuOpen && (
-                  <div className="absolute right-0 top-11 w-56 bg-white border border-gray-200 rounded-lg shadow-xl py-2 z-50 text-sm">
-                    <div className="px-4 py-2 border-b border-gray-100">
-                      <p className="text-xs text-gray-500">{user ? "Signed in as" : "Not signed in"}</p>
-                      <p className="text-sm font-bold text-gray-900 truncate">{user?.full_name || "Guest"}</p>
-                      <span className="inline-block mt-0.5 text-[10px] font-semibold uppercase px-1.5 py-0.2 bg-emerald-100 text-emerald-800 rounded">
-                        Role: {role}
-                      </span>
-                    </div>
-
-                    <Link
-                      href="/account"
-                      onClick={() => setIsUserMenuOpen(false)}
-                      className="block px-4 py-2 text-gray-700 hover:bg-gray-50 transition"
-                    >
-                      My Account &amp; Orders
-                    </Link>
-
-                    <Link
-                      href="/account/wishlist"
-                      onClick={() => setIsUserMenuOpen(false)}
-                      className="block px-4 py-2 text-gray-700 hover:bg-gray-50 transition"
-                    >
-                      My Wishlist ({totalWishlistItems})
-                    </Link>
-
-                    <Link
-                      href="/settings"
-                      onClick={() => setIsUserMenuOpen(false)}
-                      className={`block px-4 py-2 transition ${user ? "text-gray-700 hover:bg-gray-50" : "text-emerald-800 font-bold hover:bg-emerald-50"}`}
-                    >
-                      {!user ? "Sign In" : isAdmin ? "Settings" : "Account"}
-                    </Link>
-
-                    {isAdmin && (
-                      <Link
-                        href="/admin"
-                        onClick={() => setIsUserMenuOpen(false)}
-                        className="block px-4 py-2 text-gray-900 font-medium hover:bg-gray-100 transition"
-                      >
-                        Admin Dashboard
-                      </Link>
-                    )}
-
-                    {user && (
-                      <>
-                        <div className="border-t border-gray-100 my-1"></div>
-
-                        <button
-                          onClick={() => {
-                            logout();
-                            setIsUserMenuOpen(false);
-                          }}
-                          className="w-full text-left px-4 py-2 text-red-600 hover:bg-red-50 transition text-xs font-semibold"
-                        >
-                          Sign Out
-                        </button>
-                      </>
-                    )}
-                  </div>
-                )}
-              </div>
+              {/* Sign In → becomes Account once signed in (no profile avatar) */}
+              <Link
+                href="/settings"
+                className={`inline-flex items-center gap-1.5 p-2 sm:px-3 rounded-lg text-xs font-bold transition whitespace-nowrap ${
+                  user ? "text-gray-800 hover:bg-gray-100" : "bg-emerald-700 text-white hover:bg-emerald-800"
+                }`}
+                aria-label={user ? "Account" : "Sign In"}
+              >
+                {user ? <User size={18} /> : <LogIn size={17} />}
+                <span className="hidden sm:inline">{user ? "Account" : "Sign In"}</span>
+              </Link>
             </div>
           </div>
 

@@ -28,3 +28,33 @@ body {
 .pb-safe {
   padding-bottom: env(safe-area-inset-bottom, 1rem);
 }
+
+/* ── Keep the layout steady in every language ──────────────────────────────
+   Translations (Luganda, Runyankore, Lusoga…) are often longer than English.
+   Never let the page grow sideways, and let long words wrap inside their box
+   instead of pushing buttons, cards and menus wider than the screen. */
+html,
+body {
+  max-width: 100%;
+  overflow-x: clip;
+}
+
+html[lang]:not([lang="en"]) body {
+  overflow-wrap: anywhere;
+  word-break: normal;
+  hyphens: auto;
+}
+
+/* In translated mode, single-line labels shrink and end with "…" rather than overflowing */
+html[lang]:not([lang="en"]) .whitespace-nowrap,
+html[lang]:not([lang="en"]) .truncate {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+/* Images and media never exceed their container */
+img,
+video {
+  max-width: 100%;
+}

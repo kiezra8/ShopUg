@@ -3,14 +3,14 @@
 import React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Home, LayoutGrid, ShoppingCart, MessageCircle, Settings, LogIn, User } from "lucide-react";
+import { Home, LayoutGrid, ShoppingCart, MessageCircle, LogIn, User } from "lucide-react";
 import { useCart } from "@/context/CartContext";
 import { useAuth } from "@/context/AuthContext";
 
 export const BottomNavigation: React.FC = () => {
   const pathname = usePathname();
   const { totalItems } = useCart();
-  const { user, isAdmin } = useAuth();
+  const { user } = useAuth();
 
   // Exactly the five required destinations with in-app WhatsApp Chat
   const navItems = [
@@ -40,10 +40,10 @@ export const BottomNavigation: React.FC = () => {
       isActive: pathname.startsWith("/chat"),
     },
     {
-      // Signed out → Sign In; shoppers → Account; admin keeps Settings
-      name: !user ? "SIGN IN" : isAdmin ? "SETTINGS" : "ACCOUNT",
+      // Signed out → Sign In; signed in (customers and admin) → Account
+      name: !user ? "SIGN IN" : "ACCOUNT",
       href: "/settings",
-      icon: !user ? LogIn : isAdmin ? Settings : User,
+      icon: !user ? LogIn : User,
       isActive: pathname === "/settings" || pathname.startsWith("/account"),
     },
   ];
@@ -62,7 +62,7 @@ export const BottomNavigation: React.FC = () => {
             <Link
               key={item.name}
               href={item.href}
-              className={`flex-1 flex flex-col items-center justify-center py-1 relative transition-colors ${
+              className={`flex-1 min-w-0 flex flex-col items-center justify-center py-1 relative transition-colors ${
                 active ? "text-emerald-700" : "text-gray-800 hover:text-gray-900"
               }`}
             >
@@ -80,7 +80,7 @@ export const BottomNavigation: React.FC = () => {
                 )}
               </div>
               <span
-                className={`text-[10px] mt-1 font-semibold tracking-tight uppercase leading-none ${
+                className={`block w-full text-center truncate px-0.5 text-[10px] mt-1 font-semibold tracking-tight uppercase leading-none ${
                   active ? "text-emerald-700 font-bold" : "text-gray-700"
                 }`}
               >
