@@ -1,5 +1,5 @@
 // MIU AI Search & Voice Assistant
-// Intelligent Multilingual Translation & Audio Processing for Ugandan Marketplace
+// Intelligent Multilingual Translation & Speech Processing for Made In Uganda
 
 export interface AITranslationResult {
   original: string;
@@ -20,7 +20,7 @@ export interface AIAudioResult {
   error?: string;
 }
 
-// Local storage key for optional free Google Gemini API key
+// Local storage key for optional Google Gemini API key
 const GEMINI_KEY_STORAGE = "miu_gemini_api_key";
 
 export function getSavedGeminiKey(): string {
@@ -43,7 +43,7 @@ export function setSavedGeminiKey(key: string): void {
 
 // Common phonetic speech-to-text corrections for Ugandan languages
 const PHONETIC_SPEECH_REPLACEMENTS: [RegExp, string][] = [
-  [/\b(and\s+gatto|in\s+gatto|engato|angatto|nkaito)\b/gi, "engatto shoes"],
+  [/\b(and\s+gatto|in\s+gatto|engato|angatto|nkaito|enkatto)\b/gi, "engatto shoes"],
   [/\b(am\s+wanyi|m\s+wanyi|mwanyi|omwanyi|kahawa)\b/gi, "emmwanyi coffee"],
   [/\b(a\s+matter\s+k|matoke|amatoke|ebitooke)\b/gi, "amatooke food"],
   [/\b(on\s+the\s+caker|omukeka|mikeka|emikeka)\b/gi, "omukeeka woven mats"],
@@ -67,116 +67,27 @@ export function healVoiceTranscription(transcript: string): string {
   return healed;
 }
 
-/**
- * Calls Google Gemini AI with recorded audio (MediaRecorder Blob)
- * Gemini natively understands African languages (Luganda, Swahili, Runyankore, Acholi) and Ugandan accents
- */
-export async function transcribeAudioWithGemini(
-  audioBlob: Blob,
-  apiKey: string
-): Promise<AIAudioResult> {
-  if (!apiKey) {
-    return {
-      transcript: "",
-      englishQuery: "",
-      detectedLanguage: "unknown",
-      success: false,
-      error: "No Gemini API key provided",
-    };
+// Intent phrases to clean from search queries
+const INTENT_PHRASES = [
+  // English
+  /\b(i\s+want\s+to\s+buy|i\s+want|i\s+need|looking\s+for|show\s+me|find\s+me|buy\s+me|search\s+for|please\s+bring)\b/gi,
+  // Luganda
+  /\b(njagala\s+kugula|njagala|nnoonya|noonya|ndaga|mpe|leeta|leta|ngula)\b/gi,
+  // Swahili
+  /\b(nataka\s+kununua|nataka|ninataka|natafuta|tafuta|nionyeshe|onyesha|lete|niletee)\b/gi,
+];
+
+export function cleanIntentPhrases(query: string): string {
+  let cleaned = query;
+  for (const regex of INTENT_PHRASES) {
+    cleaned = cleaned.replace(regex, " ");
   }
-
-  try {
-    // Convert audio Blob to base64
-    const base64Audio = await new Promise<string>((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onloadend = () => {
-        const result = reader.result as string;
-        const base64 = result.includes(",") ? result.split(",")[1] : result;
-        resolve(base64);
-      };
-      reader.onerror = reject;
-      reader.readAsDataURL(audioBlob);
-    });
-
-    const mimeType = audioBlob.type || "audio/webm";
-
-    const prompt = `You are the voice search AI for Made In Uganda (MIU), an e-commerce platform for authentic Ugandan goods.
-Listen carefully to this voice audio recording. The speaker may be speaking in Luganda, Swahili, Runyankore, Acholi, or Ugandan English.
-Your task:
-1. Accurately transcribe what the user said in the original language.
-2. Translate and extract the specific products or items they want to buy into concise, search-optimized English keywords.
-3. Identify the detected language (e.g., Luganda, Swahili, Runyankore, English).
-4. Identify which marketplace category it belongs to (e.g., Fashion & Clothing, Food & Beverages, Arts & Crafts, Footwear, Beauty & Personal Care).
-
-Respond strictly with valid JSON only, using this schema:
-{
-  "transcript": "string with original words",
-  "englishQuery": "string with concise english search keywords",
-  "detectedLanguage": "string",
-  "category": "string or null"
-}`;
-
-    const response = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=${apiKey}`,
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          contents: [
-            {
-              parts: [
-                { text: prompt },
-                {
-                  inline_data: {
-                    mime_type: mimeType,
-                    data: base64Audio,
-                  },
-                },
-              ],
-            },
-          ],
-          generationConfig: {
-            response_mime_type: "application/json",
-            temperature: 0.2,
-          },
-        }),
-      }
-    );
-
-    if (!response.ok) {
-      const errData = await response.json().catch(() => ({}));
-      throw new Error(errData?.error?.message || `HTTP error ${response.status}`);
-    }
-
-    const data = await response.json();
-    const candidateText = data?.candidates?.[0]?.content?.parts?.[0]?.text;
-    if (!candidateText) {
-      throw new Error("No transcription response returned from Gemini");
-    }
-
-    const parsed = JSON.parse(candidateText);
-    return {
-      transcript: parsed.transcript || "",
-      englishQuery: parsed.englishQuery || parsed.transcript || "",
-      detectedLanguage: parsed.detectedLanguage || "Local Language",
-      category: parsed.category,
-      success: true,
-    };
-  } catch (error: any) {
-    console.warn("Gemini audio transcription error:", error);
-    return {
-      transcript: "",
-      englishQuery: "",
-      detectedLanguage: "unknown",
-      success: false,
-      error: error.message || "Failed to transcribe audio with Gemini",
-    };
-  }
+  return cleaned.replace(/\s+/g, " ").trim();
 }
 
 /**
- * Free online AI Translation service using public translation endpoints
- * Translates Luganda, Swahili, French, etc. to English
+ * Free online AI Translation service
+ * Uses Google Translate GTX public endpoint + MyMemory + Semantic NLP
  */
 export async function translateWithFreeAI(text: string): Promise<AITranslationResult> {
   const cleanInput = text.trim();
@@ -190,14 +101,14 @@ export async function translateWithFreeAI(text: string): Promise<AITranslationRe
     };
   }
 
-  // First apply phonetic healing
+  // 1. Apply phonetic healing
   const healedText = healVoiceTranscription(cleanInput);
 
-  // If user provided a Gemini API Key, use Gemini for translation
+  // 2. If user configured Gemini API key, use Gemini for high precision
   const geminiKey = getSavedGeminiKey();
   if (geminiKey) {
     try {
-      const geminiPrompt = `Translate this query to concise English e-commerce search keywords. The input is from Uganda and may be in Luganda, Swahili, Runyankore, Acholi, or Ugandan slang.
+      const geminiPrompt = `You are a translator for Made In Uganda marketplace. Translate this search query from Ugandan local languages (Luganda, Swahili, Runyankore, Acholi, or Ugandan English) into concise English product search keywords. Strip intent words like "I want" or "looking for".
 Input: "${healedText}"
 Output format: JSON only
 {"translated": "english keywords", "detectedLanguage": "language name"}`;
@@ -222,7 +133,7 @@ Output format: JSON only
           if (parsed.translated) {
             return {
               original: cleanInput,
-              translated: parsed.translated,
+              translated: cleanIntentPhrases(parsed.translated) || parsed.translated,
               detectedLanguage: parsed.detectedLanguage || "AI Translated",
               source: "gemini_ai",
               matchedCategories: [],
@@ -231,17 +142,67 @@ Output format: JSON only
         }
       }
     } catch {
-      // Fallback to free public translation below
+      // Fall through to free public endpoints
     }
   }
 
-  // Try free MyMemory Translation API (100% free, no key needed)
+  // 3. Try Google Translate Free GTX Endpoint (supports Luganda 'lg', Swahili 'sw', Runyankore 'cgg', etc.)
+  try {
+    const gtxUrl = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=en&dt=t&q=${encodeURIComponent(
+      healedText
+    )}`;
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 4000);
+
+    const res = await fetch(gtxUrl, { signal: controller.signal });
+    clearTimeout(timeoutId);
+
+    if (res.ok) {
+      const data = await res.json();
+      const rawTranslated = data?.[0]?.[0]?.[0];
+      const langCode = data?.[2] || "local";
+
+      if (rawTranslated && typeof rawTranslated === "string") {
+        const cleaned = cleanIntentPhrases(rawTranslated);
+        const langName =
+          langCode === "lg"
+            ? "Luganda"
+            : langCode === "sw"
+            ? "Swahili"
+            : langCode === "cgg"
+            ? "Runyankore"
+            : langCode === "ach"
+            ? "Acholi"
+            : langCode === "en"
+            ? "English"
+            : "Local Language";
+
+        // Check if there are specific domain refinements needed (e.g. coffee, honey, mats)
+        const semantic = dynamicSemanticParser(healedText);
+        const finalEnglish = semantic.translated && semantic.detectedLanguage ? semantic.translated : cleaned || rawTranslated;
+
+        if (finalEnglish.toLowerCase() !== cleanInput.toLowerCase()) {
+          return {
+            original: cleanInput,
+            translated: finalEnglish,
+            detectedLanguage: langName,
+            source: "free_translation_api",
+            matchedCategories: semantic.matchedCategories,
+          };
+        }
+      }
+    }
+  } catch {
+    // Timeout or network offline -> fall through to MyMemory
+  }
+
+  // 4. Try MyMemory Translation API
   try {
     const myMemoryUrl = `https://api.mymemory.translated.net/get?q=${encodeURIComponent(
       healedText
     )}&langpair=autodetect|en`;
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 3500);
+    const timeoutId = setTimeout(() => controller.abort(), 3000);
 
     const res = await fetch(myMemoryUrl, { signal: controller.signal });
     clearTimeout(timeoutId);
@@ -258,7 +219,7 @@ Output format: JSON only
       ) {
         return {
           original: cleanInput,
-          translated: translation,
+          translated: cleanIntentPhrases(translation) || translation,
           detectedLanguage: data?.responseData?.detectedLanguage || "Local Language",
           source: "free_translation_api",
           matchedCategories: [],
@@ -266,10 +227,10 @@ Output format: JSON only
       }
     }
   } catch {
-    // Timeout or network offline -> fall through to semantic NLP
+    // Fall through to semantic NLP
   }
 
-  // Intelligent fallback: Dynamic Semantic NLP parser
+  // 5. Intelligent fallback: Domain Semantic NLP parser
   const semantic = dynamicSemanticParser(healedText);
   return {
     original: cleanInput,
@@ -352,15 +313,12 @@ const SEMANTIC_ENTITIES: {
   },
 ];
 
-// Stop intent words to strip
-const INTENT_WORDS = /\b(njagala|nnoonya|noonya|ndaga|mpe|leeta|leta|ngula|nataka|ninataka|natafuta|tafuta|nionyeshe|onyesha|lete|i want|looking for|show me|find me|buy me)\b/gi;
-
 function dynamicSemanticParser(input: string): {
   translated: string;
   detectedLanguage: string | null;
   matchedCategories: string[];
 } {
-  let cleaned = input.replace(INTENT_WORDS, " ").replace(/\s+/g, " ").trim();
+  let cleaned = cleanIntentPhrases(input);
   const matchedCategories: string[] = [];
   const matchedTerms: string[] = [];
   let detectedLang: string | null = null;
@@ -373,7 +331,6 @@ function dynamicSemanticParser(input: string): {
         });
         matchedTerms.push(entity.canonicalEnglish);
         detectedLang = entity.language;
-        // Clean out the matched local word to avoid duplication
         cleaned = cleaned.replace(pattern, " ");
       }
     }
