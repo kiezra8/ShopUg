@@ -236,8 +236,9 @@ export const VoiceSearchModal: React.FC<VoiceSearchModalProps> = ({ isOpen, onCl
       const recognition = new SR();
       recognitionRef.current = recognition;
       recognition.lang = locale;
-      // One phrase at a time: "continuous" mode repeats words on Android Chrome ("shoes shoes shoes")
-      recognition.continuous = false;
+      // continuous = true so the engine doesn't cut off mid-sentence on short pauses.
+      // We collect all results and auto-submit after 2 s of silence or when the user taps "Done speaking".
+      recognition.continuous = true;
       recognition.interimResults = true;
       recognition.maxAlternatives = 3;
       let finished = false;
@@ -259,20 +260,22 @@ export const VoiceSearchModal: React.FC<VoiceSearchModalProps> = ({ isOpen, onCl
       recognition.onstart = () => setPhase("listening");
       recognition.onresult = (event: any) => {
         if (!isCurrent()) return;
+        // Accumulate ALL results (continuous mode fires per utterance, not once)
         const best: string[] = [];
         const alts: string[] = [];
         for (let i = 0; i < event.results.length; i++) {
           const res = event.results[i];
           best.push(res[0]?.transcript || "");
-          // keep the other guesses too — they improve local-word matching
           for (let a = 1; a < res.length; a++) if (res[a]?.transcript) alts.push(res[a].transcript);
         }
         speechRef.current = best.join(" ").trim();
         alternativesRef.current = alts.join(" ");
         setTranscript(speechRef.current);
         setLevel(0.6 + Math.random() * 0.4);
+
+        // Reset silence timer on every new word — only finish after 2 s of genuine silence
         if (silenceTimerRef.current) clearTimeout(silenceTimerRef.current);
-        silenceTimerRef.current = setTimeout(finish, 1500);
+        silenceTimerRef.current = setTimeout(finish, 2000);
       };
       recognition.onerror = (event: any) => {
         if (!isCurrent() || finished) return;
@@ -283,13 +286,16 @@ export const VoiceSearchModal: React.FC<VoiceSearchModalProps> = ({ isOpen, onCl
         }
         if (event.error === "no-speech" && speechRef.current) return finish();
         if (event.error === "aborted") return;
+        // "no-speech" with continuous=true fires after a long silent start — give the user another chance
+        if (event.error === "no-speech") {
+          setLevel(0);
+          return; // keep listening; user may still speak
+        }
         finished = true;
         setPhase("idle");
         setError(
           event.error === "not-allowed" || event.error === "service-not-allowed"
             ? "Microphone access was blocked. Allow the microphone in your browser's address bar and try again."
-            : event.error === "no-speech"
-            ? "No voice was detected. Tap the microphone and say the product name."
             : event.error === "network"
             ? "Voice search needs an internet connection. Check your data or Wi-Fi."
             : "Voice search hit a problem. Tap the microphone to try again."
@@ -297,11 +303,20 @@ export const VoiceSearchModal: React.FC<VoiceSearchModalProps> = ({ isOpen, onCl
       };
       recognition.onend = () => {
         if (!isCurrent() || finished) return;
-        if (speechRef.current) finish();
-        else {
-          finished = true;
-          setPhase("idle");
-          setError("We didn't hear anything. Tap the microphone and say the product name clearly.");
+        // continuous=true: onend fires when the engine auto-restarts or we stopped it
+        if (speechRef.current) {
+          finish();
+        } else {
+          // Engine restarted itself (common on Chrome mobile) — restart to keep listening
+          if (!finished) {
+            try {
+              recognition.start();
+            } catch {
+              finished = true;
+              setPhase("idle");
+              setError("We didn't hear anything. Tap the microphone and say the product name clearly.");
+            }
+          }
         }
       };
       try {
@@ -324,9 +339,9 @@ export const VoiceSearchModal: React.FC<VoiceSearchModalProps> = ({ isOpen, onCl
     speechRef.current = "";
     alternativesRef.current = "";
 
-    // Use an AI that understands Ugandan languages only if it's really available right now
-    const engine: "sunbird" | "gemini" | null =
-      lang.sunbird && getSavedSunbirdKey() ? "sunbird" : (await checkAiAvailable()) ? "gemini" : null;
+    // Use Sunbird AI only if the user has configured their own API key
+    const hasSunbird = Boolean(lang.sunbird && getSavedSunbirdKey());
+    const engine: "sunbird" | "gemini" | null = hasSunbird ? "sunbird" : null;
     setAiEngine(engine);
     if (engine && typeof MediaRecorder !== "undefined") {
       try {
@@ -337,14 +352,23 @@ export const VoiceSearchModal: React.FC<VoiceSearchModalProps> = ({ isOpen, onCl
       }
     }
 
-    // Browser speech engine: phones understand English and Swahili. For other Ugandan languages we
-    // listen with the closest-sounding engine and match the words against local product names.
-    const locale = lang.code === "en" ? "en-US" : lang.code === "sw" ? "sw-KE" : lang.speechFallback;
-    const backup = locale === "en-US" ? null : "en-US";
+    // Browser speech engine fallback.
+    // Chrome / Edge natively understand: English (en-US/en-UG), Swahili (sw-KE), and some others.
+    // For Ugandan languages the browser has never heard of, we try their speechFallback locale
+    // (usually sw-KE for Bantu languages, en-US for Nilotic ones) and then match the transcript
+    // phonetically against local product names stored in the catalogue.
+    const knownLocales: Record<string, string> = {
+      en: "en-UG",
+      sw: "sw-KE",
+    };
+    const primary = knownLocales[lang.code] || lang.speechFallback || "en-UG";
+    const backup = primary === "en-UG" || primary === "en-US" ? null : "en-UG";
     if (lang.code !== "en" && lang.code !== "sw") {
-      setNotice(`Phones can't recognise ${lang.name} directly yet, so we listen for its sounds and match ${lang.name} product names.`);
+      setNotice(
+        `Chrome can't recognise ${lang.name} directly yet — we listen using the closest speech engine and match ${lang.name} product names phonetically.`
+      );
     }
-    startBrowserRecognition(locale, backup);
+    startBrowserRecognition(primary, backup);
   }, [lang.code, lang.name, lang.sunbird, lang.speechFallback, startBrowserRecognition, startAiRecording, stopEverything]);
 
   const finishNow = () => {
