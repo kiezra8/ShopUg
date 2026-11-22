@@ -33,8 +33,8 @@ function getAudio(): AudioContext | null {
   return audioCtx;
 }
 
-/** Loud, attention-grabbing ringtone: three bursts of a bright two-tone chime */
-function playRingtone() {
+/** Loud, attention-grabbing ringtone: bursts of a bright two-tone chime (3 = full alert, 1 = short) */
+function playRingtone(bursts = 3) {
   const ctx = getAudio();
   if (!ctx) return;
   if (ctx.state === "suspended") ctx.resume().catch(() => {});
@@ -43,7 +43,7 @@ function playRingtone() {
   master.connect(ctx.destination);
 
   const now = ctx.currentTime + 0.02;
-  for (let burst = 0; burst < 3; burst++) {
+  for (let burst = 0; burst < bursts; burst++) {
     [880, 1320].forEach((freq, k) => {
       const start = now + burst * 0.55 + k * 0.17;
       const osc = ctx.createOscillator();
@@ -111,12 +111,16 @@ export function MessageNotifier() {
 
       const href = isAdmin ? `/chat?c=${encodeURIComponent(msg.conversation_user_id)}` : "/chat";
 
-      // Already looking at this exact chat? The message appears on screen — no alarm needed.
       const here = window.location.pathname.replace(/\/$/, "") + window.location.search;
       const viewingThisChat =
         document.visibilityState === "visible" &&
         (isAdmin ? here === href || here === `/chat?c=${msg.conversation_user_id}` : window.location.pathname.startsWith("/chat"));
-      if (viewingThisChat) return;
+      // Already looking at this chat: the message appears on screen — play a short chime only
+      if (viewingThisChat) {
+        playRingtone(1);
+        if ("vibrate" in navigator) navigator.vibrate?.(200);
+        return;
+      }
 
       let title = "UG Made Support";
       if (isAdmin) {

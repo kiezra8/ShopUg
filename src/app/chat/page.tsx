@@ -25,7 +25,6 @@ import {
   CornerUpLeft,
   X
 } from "lucide-react";
-import { BottomNavigation } from "@/components/layout/BottomNavigation";
 import { useAuth } from "@/context/AuthContext";
 import {
   ChatMessage,
@@ -299,12 +298,13 @@ function ChatThread({ conversationUserId, viewerRole, title, subtitle, onBack, o
   };
 
   return (
-    <div className="min-h-screen bg-[#0b141a] sm:bg-gray-100 flex flex-col justify-between">
+    <div className="h-[100dvh] bg-[#0b141a] sm:bg-gray-100 flex flex-col overflow-hidden">
       {/* Container */}
-      <div className="flex-1 w-full max-w-2xl mx-auto flex flex-col bg-[#efeae2] shadow-2xl relative overflow-hidden pb-16 sm:pb-20">
+      <div className="flex-1 min-h-0 w-full max-w-2xl mx-auto flex flex-col bg-[#efeae2] shadow-2xl relative overflow-hidden">
 
         {/* ── WhatsApp Green Top Header (#075E54) ── */}
-        <header className="sticky top-0 z-30 bg-[#075E54] text-white px-3 py-2.5 flex items-center justify-between shadow-md">
+        {/* Always visible: the name of the person you're chatting with */}
+        <header className="shrink-0 z-30 bg-[#075E54] text-white px-3 py-2.5 flex items-center justify-between shadow-md">
           <div className="flex items-center gap-2 min-w-0">
             <button
               onClick={onBack}
@@ -361,7 +361,7 @@ function ChatThread({ conversationUserId, viewerRole, title, subtitle, onBack, o
 
         {/* ── Chat Messages Stream Area with WhatsApp Wallpaper Pattern ── */}
         <div
-          className="flex-1 p-3 sm:p-4 overflow-y-auto space-y-3 min-h-[60vh] max-h-[75vh]"
+          className="flex-1 min-h-0 p-3 sm:p-4 overflow-y-auto overscroll-contain space-y-3"
           style={{
             backgroundColor: "#efeae2",
             backgroundImage: `radial-gradient(#d1d7db 0.75px, transparent 0.75px)`,
@@ -552,7 +552,7 @@ function ChatThread({ conversationUserId, viewerRole, title, subtitle, onBack, o
         </div>
 
         {/* ── WhatsApp Bottom Input Bar ── */}
-        <div className="sticky bottom-0 z-30 bg-[#f0f2f5] p-2 border-t border-gray-200">
+        <div className="shrink-0 z-30 bg-[#f0f2f5] p-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] border-t border-gray-200">
           {/* Replying to… */}
           {replyTo && (
             <div className="flex items-center gap-2 mb-2 bg-white rounded-xl px-3 py-2 border-l-4 border-[#00a884] shadow-2xs">
@@ -726,8 +726,6 @@ function ChatThread({ conversationUserId, viewerRole, title, subtitle, onBack, o
         </div>
       )}
 
-      {/* Global Bottom Navigation */}
-      <BottomNavigation />
     </div>
   );
 }
@@ -755,10 +753,10 @@ function AdminInbox({ onOpen }: { onOpen: (c: Conversation) => void }) {
   }, [load]);
 
   return (
-    <div className="min-h-screen bg-[#0b141a] sm:bg-gray-100 flex flex-col">
-      <div className="flex-1 w-full max-w-2xl mx-auto flex flex-col bg-white shadow-2xl pb-16 sm:pb-20">
-        <header className="sticky top-0 z-30 bg-[#075E54] text-white px-3 py-3 flex items-center gap-2 shadow-md">
-          <button onClick={() => router.back()} className="p-1 hover:bg-black/15 rounded-full" aria-label="Go back">
+    <div className="h-[100dvh] bg-[#0b141a] sm:bg-gray-100 flex flex-col overflow-hidden">
+      <div className="flex-1 min-h-0 w-full max-w-2xl mx-auto flex flex-col bg-white shadow-2xl">
+        <header className="shrink-0 z-30 bg-[#075E54] text-white px-3 py-3 flex items-center gap-2 shadow-md">
+          <button onClick={() => (window.history.length > 1 ? router.back() : router.push("/"))} className="p-1 hover:bg-black/15 rounded-full" aria-label="Go back">
             <ArrowLeft size={20} />
           </button>
           <div>
@@ -776,7 +774,7 @@ function AdminInbox({ onOpen }: { onOpen: (c: Conversation) => void }) {
         ) : conversations.length === 0 ? (
           <p className="text-xs text-gray-500 text-center py-12">No customer messages yet.</p>
         ) : (
-          <ul className="divide-y divide-gray-100">
+          <ul className="flex-1 min-h-0 overflow-y-auto divide-y divide-gray-100">
             {conversations.map((c) => (
               <li key={c.userId}>
                 <button onClick={() => onOpen(c)} className="w-full text-left px-4 py-3 flex items-center gap-3 hover:bg-gray-50">
@@ -808,7 +806,6 @@ function AdminInbox({ onOpen }: { onOpen: (c: Conversation) => void }) {
           </ul>
         )}
       </div>
-      <BottomNavigation />
     </div>
   );
 }
@@ -897,7 +894,7 @@ function ChatContent() {
       viewerRole="customer"
       title="UG Made Support & Orders"
       subtitle="online • Official Ugandan Desk 🇺🇬"
-      onBack={() => router.back()}
+      onBack={() => (window.history.length > 1 ? router.back() : router.push("/"))}
       orderText={orderText}
     />
   );

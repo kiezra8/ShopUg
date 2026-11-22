@@ -6,11 +6,14 @@ import { usePathname } from "next/navigation";
 import { Home, LayoutGrid, ShoppingCart, MessageCircle, LogIn, User } from "lucide-react";
 import { useCart } from "@/context/CartContext";
 import { useAuth } from "@/context/AuthContext";
+import { useChatUnread } from "@/context/ChatUnreadContext";
 
 export const BottomNavigation: React.FC = () => {
   const pathname = usePathname();
   const { totalItems } = useCart();
   const { user } = useAuth();
+  // Customer: unread messages · Admin: number of people waiting for a reply
+  const { unread } = useChatUnread();
 
   // Exactly the five required destinations with in-app WhatsApp Chat
   const navItems = [
@@ -38,6 +41,7 @@ export const BottomNavigation: React.FC = () => {
       href: "/chat",
       icon: MessageCircle,
       isActive: pathname.startsWith("/chat"),
+      badge: user ? unread : 0,
     },
     {
       // Signed out → Sign In; signed in (customers and admin) → Account
@@ -47,6 +51,9 @@ export const BottomNavigation: React.FC = () => {
       isActive: pathname === "/settings" || pathname.startsWith("/account"),
     },
   ];
+
+  // Chat is full-screen for a smooth experience — no bottom bar there
+  if (pathname.startsWith("/chat")) return null;
 
   return (
     <nav

@@ -9,6 +9,7 @@ import { ProductsProvider } from "@/context/ProductsContext";
 import { SiteContentProvider } from "@/context/SiteContentContext";
 import { AppSplash } from "@/components/layout/AppSplash";
 import { MessageNotifier } from "@/components/layout/MessageNotifier";
+import { ChatUnreadProvider } from "@/context/ChatUnreadContext";
 
 const inter = Inter({
   subsets: ["latin"],
@@ -73,9 +74,11 @@ export default function RootLayout({
               <SiteContentProvider>
                 <WishlistProvider>
                   <CartProvider>
-                    <AppSplash />
-                    <MessageNotifier />
-                    {children}
+                    <ChatUnreadProvider>
+                      <AppSplash />
+                      <MessageNotifier />
+                      {children}
+                    </ChatUnreadProvider>
                   </CartProvider>
                 </WishlistProvider>
               </SiteContentProvider>

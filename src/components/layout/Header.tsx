@@ -23,6 +23,7 @@ import {
 import { useCart } from "@/context/CartContext";
 import { useWishlist } from "@/context/WishlistContext";
 import { useAuth } from "@/context/AuthContext";
+import { useChatUnread } from "@/context/ChatUnreadContext";
 import { CATEGORIES } from "@/lib/data/store";
 import { useProducts } from "@/context/ProductsContext";
 import { translateWithFreeAI } from "@/lib/utils/aiSearchAssistant";
@@ -37,6 +38,7 @@ export const Header: React.FC = () => {
   const { totalWishlistItems } = useWishlist();
   const { user, role, switchRole, isAdmin } = useAuth();
   const { products } = useProducts();
+  const { unread: chatUnread } = useChatUnread();
 
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedCategory, setSelectedCategory] = useState("all");
@@ -405,11 +407,16 @@ export const Header: React.FC = () => {
               {/* Live WhatsApp Chat Button */}
               <Link
                 href="/chat"
-                className="hidden sm:inline-flex items-center gap-1.5 text-xs font-bold px-3 py-2 rounded-lg bg-[#075E54] hover:bg-[#008069] text-white transition shadow-xs"
+                className="relative hidden sm:inline-flex items-center gap-1.5 text-xs font-bold px-3 py-2 rounded-lg bg-[#075E54] hover:bg-[#008069] text-white transition shadow-xs"
                 title="Chat &amp; Order with Support"
               >
                 <MessageCircle size={15} />
                 <span>Live Chat</span>
+                {user && chatUnread > 0 && (
+                  <span className="absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 bg-red-600 text-white text-[10px] font-extrabold rounded-full flex items-center justify-center shadow">
+                    {chatUnread}
+                  </span>
+                )}
               </Link>
 
               {/* Admin panel — only for the admin account */}
