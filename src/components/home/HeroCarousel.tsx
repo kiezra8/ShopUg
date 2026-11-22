@@ -73,7 +73,7 @@ export const HeroCarousel: React.FC = () => {
         {HERO_SLIDES.map((slide, index) => (
           <div
             key={slide.id}
-            className="w-full shrink-0 relative flex items-end sm:items-center"
+            className="w-full shrink-0 relative flex items-center"
             style={{ height: "clamp(220px, 55vw, 560px)" }}
             aria-hidden={currentSlide !== index}
           >
@@ -88,7 +88,7 @@ export const HeroCarousel: React.FC = () => {
                 sizes="100vw"
               />
               {/* Gradient: strong on bottom for mobile, left-side for desktop */}
-              <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/50 to-black/10 sm:bg-gradient-to-r sm:from-black/80 sm:via-black/50 sm:to-transparent" />
+              <div className="absolute inset-0 bg-gradient-to-r from-black/75 via-black/35 to-transparent" />
             </div>
 
             {/* Tap anywhere on the slide to follow its link */}
@@ -97,16 +97,7 @@ export const HeroCarousel: React.FC = () => {
             )}
 
             {/* Clean minimal slide content (no buttons, few words) */}
-            <div className="relative z-[5] w-full sm:max-w-xl px-5 sm:px-10 md:px-16 pb-6 sm:pb-0 sm:py-8 pointer-events-none">
-              {/* Pill badge */}
-              {slide.badge_text && (
-                <div className="inline-block mb-1.5">
-                  <span className="bg-green-700/90 backdrop-blur-xs text-white text-[10px] sm:text-xs font-black uppercase tracking-widest px-2.5 py-0.5 rounded-full">
-                    {slide.badge_text}
-                  </span>
-                </div>
-              )}
-
+            <div className="relative z-[5] w-[75%] sm:w-full sm:max-w-xl px-5 sm:px-10 md:px-16 text-left pointer-events-none">
               {/* Title - clean and punchy */}
               <h1 className="text-xl sm:text-2xl md:text-3xl lg:text-4xl font-black text-white leading-tight tracking-tight drop-shadow-md">
                 {slide.title}

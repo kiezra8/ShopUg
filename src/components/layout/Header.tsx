@@ -188,7 +188,7 @@ export const Header: React.FC = () => {
         </div>
 
         {/* Main Header Container */}
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-3">
+        <div className="max-w-7xl mx-auto px-3 sm:px-6 py-1.5 sm:py-2">
           <div className="flex items-center justify-between gap-3 md:gap-6">
             {/* Logo */}
             <Link href="/" className="flex items-center gap-2 shrink min-w-0 group">
@@ -199,16 +199,11 @@ export const Header: React.FC = () => {
                 width={44}
                 height={44}
                 priority
-                className="w-10 h-10 sm:w-11 sm:h-11 object-contain group-hover:scale-105 transition-transform"
+                className="w-9 h-9 sm:w-10 sm:h-10 object-contain group-hover:scale-105 transition-transform"
               />
-              <div className="flex flex-col">
-                <span translate="no" className="font-extrabold text-xl sm:text-2xl tracking-tight text-gray-900 leading-none whitespace-nowrap">
-                  UG<span className="text-emerald-700"> Made</span>
-                </span>
-                <span className="text-[9px] sm:text-[10px] font-semibold text-gray-500 uppercase tracking-widest mt-0.5">
-                  Made In Uganda
-                </span>
-              </div>
+              <span translate="no" className="font-extrabold text-xl sm:text-2xl tracking-tight text-gray-900 leading-none whitespace-nowrap">
+                UG<span className="text-emerald-700"> Made</span>
+              </span>
             </Link>
 
             {/* Desktop Prominent Search Bar */}
@@ -457,10 +452,10 @@ export const Header: React.FC = () => {
                 )}
               </Link>
 
-              {/* Sign In → becomes Account once signed in (no profile avatar) */}
+              {/* Sign In / Account: in the bottom bar on phones; this header button only shows on computers (no bottom bar there) */}
               <Link
                 href="/settings"
-                className={`inline-flex items-center gap-1.5 p-2 sm:px-3 rounded-lg text-xs font-bold transition whitespace-nowrap ${
+                className={`hidden md:inline-flex items-center gap-1.5 p-2 sm:px-3 rounded-lg text-xs font-bold transition whitespace-nowrap ${
                   user ? "text-gray-800 hover:bg-gray-100" : "bg-emerald-700 text-white hover:bg-emerald-800"
                 }`}
                 aria-label={user ? "Account" : "Sign In"}

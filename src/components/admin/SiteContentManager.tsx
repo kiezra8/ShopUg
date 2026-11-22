@@ -217,8 +217,7 @@ function CarouselManager({ onChanged }: { onChanged: () => void }) {
                   <UploadButton busy={busyId === slide.id} onFile={(f) => upload(slide, f)} label={slide.image_url ? "Replace" : "Upload"} />
                 </div>
                 <div className="flex-1 grid grid-cols-1 sm:grid-cols-2 gap-2">
-                  <input className={input} value={slide.title} onChange={(e) => update(slide.id, { title: e.target.value })} placeholder="Title" />
-                  <input className={input} value={slide.badge_text} onChange={(e) => update(slide.id, { badge_text: e.target.value })} placeholder="Badge (e.g. 100% Authentic)" />
+                  <input className={`${input} sm:col-span-2`} value={slide.title} onChange={(e) => update(slide.id, { title: e.target.value })} placeholder="Title" />
                   <input className={`${input} sm:col-span-2`} value={slide.subtitle} onChange={(e) => update(slide.id, { subtitle: e.target.value })} placeholder="Subtitle" />
                   <input
                     className={`${input} sm:col-span-2`}
