@@ -5,7 +5,9 @@
 import { 
   translateWithFreeAI, 
   healVoiceTranscription, 
-  cleanIntentPhrases 
+  cleanIntentPhrases,
+  dynamicSemanticParser,
+  isNonEnglishLocalLanguage 
 } from "./aiSearchAssistant";
 
 export interface TranslationResult {
@@ -37,7 +39,7 @@ export async function translateLocalQueryAI(input: string): Promise<TranslationR
     original: res.original,
     translated: res.translated,
     detectedLanguage: res.detectedLanguage,
-    isTranslated: res.translated.toLowerCase() !== input.toLowerCase().trim(),
+    isTranslated: res.isLocalLanguage && res.translated.toLowerCase() !== input.toLowerCase().trim(),
     matchedKeywords: res.matchedCategories,
   };
 }
@@ -58,13 +60,15 @@ export function translateLocalQuery(input: string): TranslationResult {
   }
 
   const healed = healVoiceTranscription(input.trim());
-  const cleaned = cleanIntentPhrases(healed);
+  const semantic = dynamicSemanticParser(healed);
+  const cleaned = cleanIntentPhrases(semantic.translated || healed);
+  const isLocal = Boolean(semantic.detectedLanguage) && isNonEnglishLocalLanguage(semantic.detectedLanguage);
 
   return {
     original: input.trim(),
     translated: cleaned || input.trim(),
-    detectedLanguage: "AI Auto-Detect",
-    isTranslated: cleaned.toLowerCase() !== input.toLowerCase().trim(),
-    matchedKeywords: [],
+    detectedLanguage: semantic.detectedLanguage || "AI Auto-Detect",
+    isTranslated: isLocal && cleaned.toLowerCase() !== input.toLowerCase().trim(),
+    matchedKeywords: semantic.matchedCategories,
   };
 }

@@ -42,10 +42,16 @@ export const VoiceSearchModal: React.FC<VoiceSearchModalProps> = ({
   const [isSupported, setIsSupported] = useState(true);
 
   const recognitionRef = useRef<any>(null);
+  const speechAccumulatedRef = useRef<string>("");
+  const silenceTimerRef = useRef<NodeJS.Timeout | null>(null);
   const autoSubmitTimerRef = useRef<NodeJS.Timeout | null>(null);
 
   // Stop listening cleanly
   const stopListening = useCallback(() => {
+    if (silenceTimerRef.current) {
+      clearTimeout(silenceTimerRef.current);
+      silenceTimerRef.current = null;
+    }
     if (recognitionRef.current) {
       try {
         recognitionRef.current.stop();
@@ -56,7 +62,7 @@ export const VoiceSearchModal: React.FC<VoiceSearchModalProps> = ({
     setIsListening(false);
   }, []);
 
-  // Process final text through Free AI Translation
+  // Process final speech text through Free AI Translation
   const processAndSubmit = useCallback(async (textToProcess: string) => {
     if (!textToProcess.trim()) return;
     setIsTranslating(true);
@@ -66,7 +72,7 @@ export const VoiceSearchModal: React.FC<VoiceSearchModalProps> = ({
       setTranslationResult(res);
       setIsTranslating(false);
 
-      // Auto-submit after 1.2s preview so user sees what was recognized
+      // Auto-submit after 1.2s preview so user sees what was recognized and translated
       autoSubmitTimerRef.current = setTimeout(() => {
         const queryToSearch = res.translated || textToProcess.trim();
         onSearch(queryToSearch, textToProcess.trim());
@@ -85,9 +91,14 @@ export const VoiceSearchModal: React.FC<VoiceSearchModalProps> = ({
       clearTimeout(autoSubmitTimerRef.current);
       autoSubmitTimerRef.current = null;
     }
+    if (silenceTimerRef.current) {
+      clearTimeout(silenceTimerRef.current);
+      silenceTimerRef.current = null;
+    }
 
     setErrorMessage(null);
     setTranscript("");
+    speechAccumulatedRef.current = "";
     setTranslationResult(null);
     setIsTranslating(false);
 
@@ -116,7 +127,7 @@ export const VoiceSearchModal: React.FC<VoiceSearchModalProps> = ({
 
       const recognition = new SpeechRecognition();
       recognitionRef.current = recognition;
-      recognition.continuous = false; // Single utterance search mode for speed & accuracy
+      recognition.continuous = true; // Continuous listening so pauses between words don't prematurely abort
       recognition.interimResults = true;
       recognition.maxAlternatives = 1;
 
@@ -135,27 +146,29 @@ export const VoiceSearchModal: React.FC<VoiceSearchModalProps> = ({
       };
 
       recognition.onresult = (event: any) => {
-        let interimText = "";
-        let finalText = "";
+        let fullSpeech = "";
 
-        for (let i = event.resultIndex; i < event.results.length; ++i) {
-          if (event.results[i].isFinal) {
-            finalText += event.results[i][0].transcript;
-          } else {
-            interimText += event.results[i][0].transcript;
+        for (let i = 0; i < event.results.length; ++i) {
+          fullSpeech += event.results[i][0].transcript + " ";
+        }
+
+        const current = fullSpeech.trim();
+        if (current) {
+          speechAccumulatedRef.current = current;
+          setTranscript(current);
+        }
+
+        // Reset silence timer on every speech event:
+        // Automatically finishes when the speaker pauses naturally for 1.6 seconds
+        if (silenceTimerRef.current) {
+          clearTimeout(silenceTimerRef.current);
+        }
+        silenceTimerRef.current = setTimeout(() => {
+          stopListening();
+          if (speechAccumulatedRef.current) {
+            processAndSubmit(speechAccumulatedRef.current);
           }
-        }
-
-        const currentSpeech = (finalText || interimText).trim();
-        if (currentSpeech) {
-          setTranscript(currentSpeech);
-        }
-
-        // If recognition finalized the sentence
-        if (finalText.trim()) {
-          setIsListening(false);
-          processAndSubmit(finalText.trim());
-        }
+        }, 1600);
       };
 
       recognition.onerror = (event: any) => {
@@ -163,6 +176,11 @@ export const VoiceSearchModal: React.FC<VoiceSearchModalProps> = ({
         setIsListening(false);
 
         if (event.error === "no-speech") {
+          // If already captured speech, ignore no-speech error
+          if (speechAccumulatedRef.current) {
+            processAndSubmit(speechAccumulatedRef.current);
+            return;
+          }
           setErrorMessage("No voice was detected. Please tap the microphone and speak clearly.");
         } else if (event.error === "not-allowed" || event.error === "service-not-allowed") {
           setErrorMessage(
@@ -187,15 +205,14 @@ export const VoiceSearchModal: React.FC<VoiceSearchModalProps> = ({
       setIsListening(false);
       setErrorMessage("Could not start microphone. Tap to try again.");
     }
-  }, [selectedLanguage, processAndSubmit]);
+  }, [selectedLanguage, processAndSubmit, stopListening]);
 
   // Handle open / close lifecycle
   useEffect(() => {
     if (isOpen) {
-      // Delay slightly so the modal renders first and user sees the prompt
       const timer = setTimeout(() => {
         startListening();
-      }, 300);
+      }, 250);
       return () => clearTimeout(timer);
     } else {
       stopListening();
@@ -203,7 +220,12 @@ export const VoiceSearchModal: React.FC<VoiceSearchModalProps> = ({
         clearTimeout(autoSubmitTimerRef.current);
         autoSubmitTimerRef.current = null;
       }
+      if (silenceTimerRef.current) {
+        clearTimeout(silenceTimerRef.current);
+        silenceTimerRef.current = null;
+      }
       setTranscript("");
+      speechAccumulatedRef.current = "";
       setTranslationResult(null);
       setErrorMessage(null);
       setIsTranslating(false);
@@ -212,6 +234,9 @@ export const VoiceSearchModal: React.FC<VoiceSearchModalProps> = ({
       stopListening();
       if (autoSubmitTimerRef.current) {
         clearTimeout(autoSubmitTimerRef.current);
+      }
+      if (silenceTimerRef.current) {
+        clearTimeout(silenceTimerRef.current);
       }
     };
   }, [isOpen, selectedLanguage]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -354,7 +379,9 @@ export const VoiceSearchModal: React.FC<VoiceSearchModalProps> = ({
                   <Sparkles size={15} className="text-green-700 shrink-0 mt-0.5" />
                   <div>
                     <span className="font-extrabold text-green-900">
-                      AI Translated ({translationResult.detectedLanguage || "Local language"}):
+                      {translationResult.isLocalLanguage
+                        ? `AI Translated (${translationResult.detectedLanguage}):`
+                        : "Search Keywords:"}
                     </span>
                     <p className="font-black text-sm text-green-950 mt-0.5">
                       &ldquo;{translationResult.translated}&rdquo;
@@ -412,8 +439,8 @@ export const VoiceSearchModal: React.FC<VoiceSearchModalProps> = ({
             <button
               onClick={() => {
                 stopListening();
-                if (transcript.trim()) {
-                  processAndSubmit(transcript.trim());
+                if (speechAccumulatedRef.current) {
+                  processAndSubmit(speechAccumulatedRef.current);
                 }
               }}
               className="px-4 py-2 bg-red-600 hover:bg-red-700 text-white rounded-lg text-xs font-black uppercase tracking-wider flex items-center gap-1.5 shadow-sm transition"

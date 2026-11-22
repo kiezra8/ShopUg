@@ -5,6 +5,7 @@ export interface AITranslationResult {
   original: string;
   translated: string;
   detectedLanguage: string;
+  isLocalLanguage: boolean;
   source: "gemini_ai" | "free_translation_api" | "semantic_nlp";
   matchedCategories: string[];
   extractedDistrict?: string;
@@ -86,6 +87,15 @@ export function cleanIntentPhrases(query: string): string {
 }
 
 /**
+ * Helper to check if detected language is an authentic local language (non-English)
+ */
+export function isNonEnglishLocalLanguage(lang: string | null | undefined): boolean {
+  if (!lang) return false;
+  const l = lang.toLowerCase().trim();
+  return !["en", "english", "eng", "auto", "unknown", ""].includes(l);
+}
+
+/**
  * Free online AI Translation service
  * Uses Google Translate GTX public endpoint + MyMemory + Semantic NLP
  */
@@ -96,6 +106,7 @@ export async function translateWithFreeAI(text: string): Promise<AITranslationRe
       original: "",
       translated: "",
       detectedLanguage: "en",
+      isLocalLanguage: false,
       source: "semantic_nlp",
       matchedCategories: [],
     };
@@ -131,10 +142,12 @@ Output format: JSON only
         if (jsonText) {
           const parsed = JSON.parse(jsonText);
           if (parsed.translated) {
+            const lang = parsed.detectedLanguage || "AI Translated";
             return {
               original: cleanInput,
               translated: cleanIntentPhrases(parsed.translated) || parsed.translated,
-              detectedLanguage: parsed.detectedLanguage || "AI Translated",
+              detectedLanguage: lang,
+              isLocalLanguage: isNonEnglishLocalLanguage(lang),
               source: "gemini_ai",
               matchedCategories: [],
             };
@@ -177,6 +190,8 @@ Output format: JSON only
             ? "English"
             : "Local Language";
 
+        const isLocal = isNonEnglishLocalLanguage(langName);
+
         // Check if there are specific domain refinements needed (e.g. coffee, honey, mats)
         const semantic = dynamicSemanticParser(healedText);
         const finalEnglish = semantic.translated && semantic.detectedLanguage ? semantic.translated : cleaned || rawTranslated;
@@ -186,6 +201,7 @@ Output format: JSON only
             original: cleanInput,
             translated: finalEnglish,
             detectedLanguage: langName,
+            isLocalLanguage: isLocal,
             source: "free_translation_api",
             matchedCategories: semantic.matchedCategories,
           };
@@ -217,10 +233,12 @@ Output format: JSON only
         !translation.toUpperCase().includes("WARNING") &&
         translation.toLowerCase() !== healedText.toLowerCase()
       ) {
+        const detLang = data?.responseData?.detectedLanguage || "Local Language";
         return {
           original: cleanInput,
           translated: cleanIntentPhrases(translation) || translation,
-          detectedLanguage: data?.responseData?.detectedLanguage || "Local Language",
+          detectedLanguage: detLang,
+          isLocalLanguage: isNonEnglishLocalLanguage(detLang),
           source: "free_translation_api",
           matchedCategories: [],
         };
@@ -232,10 +250,12 @@ Output format: JSON only
 
   // 5. Intelligent fallback: Domain Semantic NLP parser
   const semantic = dynamicSemanticParser(healedText);
+  const isLocal = Boolean(semantic.detectedLanguage);
   return {
     original: cleanInput,
     translated: semantic.translated || healedText,
-    detectedLanguage: semantic.detectedLanguage || "Local Language",
+    detectedLanguage: semantic.detectedLanguage || "English",
+    isLocalLanguage: isLocal,
     source: "semantic_nlp",
     matchedCategories: semantic.matchedCategories,
   };
@@ -313,7 +333,7 @@ const SEMANTIC_ENTITIES: {
   },
 ];
 
-function dynamicSemanticParser(input: string): {
+export function dynamicSemanticParser(input: string): {
   translated: string;
   detectedLanguage: string | null;
   matchedCategories: string[];

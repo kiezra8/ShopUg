@@ -55,7 +55,7 @@ export const Header: React.FC = () => {
       setIsTranslating(true);
       try {
         const res = await translateWithFreeAI(searchQuery);
-        if (res.translated && res.translated.toLowerCase() !== searchQuery.toLowerCase().trim()) {
+        if (res.isLocalLanguage && res.translated && res.translated.toLowerCase() !== searchQuery.toLowerCase().trim()) {
           setAiTranslatedText(res.translated);
           setDetectedLang(res.detectedLanguage);
         } else {
@@ -78,8 +78,10 @@ export const Header: React.FC = () => {
     setIsVoiceModalOpen(false);
     setIsMobileSearchOpen(false);
     setIsSearchOpen(false);
+    const hasTranslation = Boolean(originalQuery && originalQuery.toLowerCase().trim() !== finalQuery.toLowerCase().trim());
+    const origParam = hasTranslation ? `&orig=${encodeURIComponent(originalQuery.trim())}` : "";
     router.push(
-      `/search?q=${encodeURIComponent(finalQuery)}&orig=${encodeURIComponent(originalQuery)}`
+      `/search?q=${encodeURIComponent(finalQuery)}${origParam}`
     );
   };
 
@@ -146,8 +148,10 @@ export const Header: React.FC = () => {
 
     // If query was in a local language, search by translated English product keywords
     const finalTarget = aiTranslatedText || searchQuery.trim();
+    const hasTranslation = Boolean(aiTranslatedText && aiTranslatedText.toLowerCase().trim() !== searchQuery.toLowerCase().trim());
+    const origParam = hasTranslation ? `&orig=${encodeURIComponent(searchQuery.trim())}` : "";
     router.push(
-      `/search?q=${encodeURIComponent(finalTarget)}&orig=${encodeURIComponent(searchQuery.trim())}&cat=${selectedCategory}`
+      `/search?q=${encodeURIComponent(finalTarget)}${origParam}&cat=${selectedCategory}`
     );
   };
 

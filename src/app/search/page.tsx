@@ -8,7 +8,7 @@ import { ProductCard } from "@/components/product/ProductCard";
 import { Header } from "@/components/layout/Header";
 import { Footer } from "@/components/layout/Footer";
 import { BottomNavigation } from "@/components/layout/BottomNavigation";
-import { translateWithFreeAI } from "@/lib/utils/aiSearchAssistant";
+import { translateWithFreeAI, isNonEnglishLocalLanguage } from "@/lib/utils/aiSearchAssistant";
 import { VoiceSearchModal } from "@/components/layout/VoiceSearchModal";
 
 function SearchContent() {
@@ -18,12 +18,27 @@ function SearchContent() {
   const initialCategory = searchParams.get("cat") || "all";
 
   const [query, setQuery] = useState(initialQuery);
+  const [activeOrig, setActiveOrig] = useState(origParam);
   const [selectedCategory, setSelectedCategory] = useState(initialCategory);
   const [selectedOrigin, setSelectedOrigin] = useState("all");
   const [sortBy, setSortBy] = useState("relevance");
   const [isVoiceModalOpen, setIsVoiceModalOpen] = useState(false);
   const [aiTranslatedQuery, setAiTranslatedQuery] = useState("");
   const [detectedLanguage, setDetectedLanguage] = useState("");
+
+  // Sync state if URL search query changes
+  useEffect(() => {
+    setQuery(initialQuery);
+    setActiveOrig(origParam);
+  }, [initialQuery, origParam]);
+
+  // Handle manual input edit
+  const handleQueryChange = (val: string) => {
+    setQuery(val);
+    if (val !== initialQuery) {
+      setActiveOrig("");
+    }
+  };
 
   // Auto-translate query if typed in Luganda, Swahili, or local language using AI
   useEffect(() => {
@@ -35,9 +50,17 @@ function SearchContent() {
 
     let isCurrent = true;
     translateWithFreeAI(query).then((res) => {
-      if (isCurrent && res.translated && res.translated.toLowerCase() !== query.toLowerCase().trim()) {
+      if (
+        isCurrent &&
+        res.isLocalLanguage &&
+        res.translated &&
+        res.translated.toLowerCase() !== query.toLowerCase().trim()
+      ) {
         setAiTranslatedQuery(res.translated);
         setDetectedLanguage(res.detectedLanguage);
+      } else if (isCurrent) {
+        setAiTranslatedQuery("");
+        setDetectedLanguage("");
       }
     });
 
@@ -52,7 +75,7 @@ function SearchContent() {
     if (query.trim()) {
       const qOriginal = query.toLowerCase();
       const qTranslated = aiTranslatedQuery ? aiTranslatedQuery.toLowerCase() : "";
-      const origLow = origParam.toLowerCase();
+      const origLow = activeOrig.toLowerCase();
       const tokens = [
         ...qOriginal.split(" "),
         ...(qTranslated ? qTranslated.split(" ") : []),
@@ -109,12 +132,44 @@ function SearchContent() {
     }
 
     return list;
-  }, [query, aiTranslatedQuery, origParam, selectedCategory, selectedOrigin, sortBy]);
+  }, [query, aiTranslatedQuery, activeOrig, selectedCategory, selectedOrigin, sortBy]);
 
-  const handleVoiceSearchResult = (finalQuery: string) => {
+  const handleVoiceSearchResult = (finalQuery: string, originalQuery?: string) => {
     setQuery(finalQuery);
+    if (originalQuery && originalQuery.toLowerCase().trim() !== finalQuery.toLowerCase().trim()) {
+      setActiveOrig(originalQuery.trim());
+    } else {
+      setActiveOrig("");
+    }
     setIsVoiceModalOpen(false);
   };
+
+  // Determine active translation info for banner
+  const translationInfo = useMemo(() => {
+    if (
+      aiTranslatedQuery &&
+      detectedLanguage &&
+      isNonEnglishLocalLanguage(detectedLanguage) &&
+      aiTranslatedQuery.toLowerCase().trim() !== query.toLowerCase().trim()
+    ) {
+      return {
+        translated: aiTranslatedQuery,
+        original: query,
+        lang: detectedLanguage,
+      };
+    }
+    if (
+      activeOrig &&
+      activeOrig.toLowerCase().trim() !== query.toLowerCase().trim()
+    ) {
+      return {
+        translated: query,
+        original: activeOrig,
+        lang: detectedLanguage && isNonEnglishLocalLanguage(detectedLanguage) ? detectedLanguage : "local language",
+      };
+    }
+    return null;
+  }, [aiTranslatedQuery, detectedLanguage, activeOrig, query]);
 
   return (
     <main className="flex-1 max-w-7xl mx-auto px-4 sm:px-6 py-6 w-full">
@@ -129,7 +184,7 @@ function SearchContent() {
               type="text"
               placeholder="Search in English, Luganda, or Swahili (e.g. engatto, emmwanyi, coffee)..."
               value={query}
-              onChange={(e) => setQuery(e.target.value)}
+              onChange={(e) => handleQueryChange(e.target.value)}
               className="w-full pl-10 pr-20 py-2.5 bg-white border border-gray-300 rounded-xl text-sm focus:outline-none focus:border-emerald-700"
             />
             <Search size={18} className="absolute left-3.5 top-3 text-gray-400" />
@@ -138,7 +193,10 @@ function SearchContent() {
               {query && (
                 <button
                   type="button"
-                  onClick={() => setQuery("")}
+                  onClick={() => {
+                    setQuery("");
+                    setActiveOrig("");
+                  }}
                   className="p-1 text-gray-400 hover:text-gray-600"
                 >
                   <X size={15} />
@@ -207,7 +265,7 @@ function SearchContent() {
           ].map((item) => (
             <button
               key={item.label}
-              onClick={() => setQuery(item.query)}
+              onClick={() => handleQueryChange(item.query)}
               className="px-2.5 py-1 bg-white hover:bg-emerald-50 hover:text-emerald-800 border border-gray-200 rounded-full shrink-0 transition font-medium"
             >
               {item.label}
@@ -217,15 +275,15 @@ function SearchContent() {
       </div>
 
       {/* Auto-Translation Banner when query is translated from a local language */}
-      {(aiTranslatedQuery || origParam) && (
+      {translationInfo && (
         <div className="mb-5 p-3.5 bg-gradient-to-r from-green-50 via-white to-green-50 border border-green-200 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-green-950 shadow-2xs">
           <div className="flex items-center gap-2">
             <Sparkles size={16} className="text-green-700 shrink-0" />
             <span>
               AI translated search:{" "}
-              <strong className="text-green-950 font-black">&ldquo;{aiTranslatedQuery || query}&rdquo;</strong>{" "}
+              <strong className="text-green-950 font-black">&ldquo;{translationInfo.translated}&rdquo;</strong>{" "}
               <span className="text-gray-600">
-                (from {detectedLanguage || "local language"}: &ldquo;{origParam || query}&rdquo;)
+                (from {translationInfo.lang}: &ldquo;{translationInfo.original}&rdquo;)
               </span>
             </span>
           </div>
