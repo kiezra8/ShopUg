@@ -9,6 +9,7 @@ import React, { useEffect, useState } from "react";
 import Image from "next/image";
 import { useProducts } from "@/context/ProductsContext";
 import { useSiteContent } from "@/context/SiteContentContext";
+import { lockPageScroll } from "@/lib/utils/scrollLock";
 
 const MAX_WAIT_MS = 6000; // never keep people waiting longer than this
 
@@ -43,22 +44,26 @@ export function AppSplash() {
 
   const ready = (!productsLoading && !siteLoading && heroReady) || timedOut;
 
+  // Start fading once ready…
   useEffect(() => {
-    if (!ready || phase !== "show") return;
-    setPhase("fade");
-    const t = setTimeout(() => setPhase("gone"), 450);
-    return () => clearTimeout(t);
+    if (ready && phase === "show") setPhase("fade");
   }, [ready, phase]);
 
-  // No scrolling the page behind the loading screen
+  // …and remove the loading screen completely when the fade has finished.
+  // (Kept separate: before, changing to "fade" cancelled this timer, so the invisible
+  // loading screen stayed on the page and kept the page from scrolling.)
   useEffect(() => {
-    if (phase === "gone") return;
-    const prev = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    return () => {
-      document.body.style.overflow = prev;
-    };
+    if (phase !== "fade") return;
+    const t = setTimeout(() => setPhase("gone"), 450);
+    return () => clearTimeout(t);
   }, [phase]);
+
+  // No scrolling the page behind the loading screen (shared lock, so it never unlocks the chat)
+  const covering = phase !== "gone";
+  useEffect(() => {
+    if (!covering) return;
+    return lockPageScroll();
+  }, [covering]);
 
   if (phase === "gone") return null;
 

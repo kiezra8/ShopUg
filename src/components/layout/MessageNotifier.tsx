@@ -64,6 +64,7 @@ function playRingtone(bursts = 3) {
 export function MessageNotifier() {
   const router = useRouter();
   const { user, isAdmin } = useAuth();
+  const userId = user?.id ?? null;
   const [alert, setAlert] = useState<Alert | null>(null);
   const [showPrompt, setShowPrompt] = useState(false);
   const namesRef = useRef<Map<string, string>>(new Map());
@@ -106,7 +107,7 @@ export function MessageNotifier() {
 
   const handleIncoming = useCallback(
     async (msg: ChatMessage) => {
-      if (!user || msg.sender_id === user.id) return;
+      if (!userId || msg.sender_id === userId) return;
       if (isAdmin ? msg.sender_role !== "customer" : msg.sender_role !== "admin") return;
 
       const href = isAdmin ? `/chat?c=${encodeURIComponent(msg.conversation_user_id)}` : "/chat";
@@ -159,17 +160,17 @@ export function MessageNotifier() {
         }
       }
     },
-    [user, isAdmin, router]
+    [userId, isAdmin, router]
   );
 
   // Listen for new messages while signed in
   useEffect(() => {
-    if (!user) return;
-    const unsubscribe = subscribeToMessages(isAdmin ? null : user.id, (msg, event) => {
+    if (!userId) return;
+    const unsubscribe = subscribeToMessages(isAdmin ? null : userId, (msg, event) => {
       if (event === "INSERT") handleIncoming(msg);
     });
     return unsubscribe;
-  }, [user, isAdmin, handleIncoming]);
+  }, [userId, isAdmin, handleIncoming]);
 
   useEffect(() => () => {
     if (hideTimer.current) clearTimeout(hideTimer.current);

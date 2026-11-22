@@ -5,6 +5,7 @@ import { SafeImage } from "@/components/ui/SafeImage";
 import { ChevronLeft, ChevronRight, Expand, X, ZoomIn, ZoomOut } from "lucide-react";
 import { ProductImage } from "@/types/marketplace";
 import { getProductViews, ProductView } from "@/lib/utils/productViews";
+import { lockPageScroll } from "@/lib/utils/scrollLock";
 
 interface ProductGalleryProps {
   images: ProductImage[];
@@ -75,11 +76,10 @@ export const ProductGallery: React.FC<ProductGalleryProps> = ({ images, productN
       if (e.key === "ArrowRight") next();
       if (e.key === "ArrowLeft") prev();
     };
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
+    const unlock = lockPageScroll();
     window.addEventListener("keydown", onKey);
     return () => {
-      document.body.style.overflow = prevOverflow;
+      unlock();
       window.removeEventListener("keydown", onKey);
     };
   }, [isViewerOpen, next, prev]);

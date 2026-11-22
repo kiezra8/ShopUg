@@ -57,6 +57,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<UserProfile | null>(null);
   const [loading, setLoading] = useState(true);
   const [mode, setMode] = useState<UserRole>("customer");
+  // Id of the signed-in person, to ignore auth events that don't change who is signed in
+  const currentIdRef = React.useRef<string | null>(null);
+  useEffect(() => {
+    currentIdRef.current = user?.id ?? null;
+  }, [user?.id]);
 
   const loadProfile = useCallback(
     async (authUser: User | null) => {
@@ -101,7 +106,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       await loadProfile(data.session?.user ?? null);
       if (active) setLoading(false);
     });
-    const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => {
+    const { data: sub } = supabase.auth.onAuthStateChange((event, session) => {
+      // Token renewals and "signed in again" events (fired when returning to the app) are for the
+      // same person — reloading then would redraw every screen and reconnect the live chat.
+      const sameUser = (session?.user?.id ?? null) === currentIdRef.current;
+      if (event === "TOKEN_REFRESHED" || event === "INITIAL_SESSION" || (event === "SIGNED_IN" && sameUser)) return;
       // Defer DB calls out of the auth callback (recommended by supabase-js)
       setTimeout(() => loadProfile(session?.user ?? null), 0);
     });

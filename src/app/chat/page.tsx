@@ -139,11 +139,29 @@ function ChatThread({ conversationUserId, viewerRole, title, subtitle, onBack, o
     };
   }, [conversationUserId, otherRole, addMessage]);
 
+  // Auto-scroll the message list (never the page) — only when a NEW message arrives.
+  // Read-tick updates don't move the list, and someone reading older messages isn't yanked down.
+  const prevCountRef = useRef(0);
+  const nearBottomRef = useRef(true);
   useEffect(() => {
-    // Scroll only the message list (never the page, which would move the header)
     const el = listRef.current;
-    if (el) el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
-  }, [messages, isRecording]);
+    if (!el) return;
+    const count = messages.length;
+    const prev = prevCountRef.current;
+    prevCountRef.current = count;
+    if (count <= prev) return;
+    if (prev === 0) {
+      el.scrollTop = el.scrollHeight; // opening the chat: show the latest message straight away
+      return;
+    }
+    const mine = messages[count - 1]?.sender_role === viewerRole;
+    if (mine || nearBottomRef.current) el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
+  }, [messages, viewerRole]);
+
+  useEffect(() => {
+    const el = listRef.current;
+    if (isRecording && el) el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
+  }, [isRecording]);
 
   const send = useCallback(
     async (fields: { body?: string; audioPath?: string; audioDuration?: number; isOrder?: boolean; replyToId?: string | null }) => {
@@ -371,6 +389,10 @@ function ChatThread({ conversationUserId, viewerRole, title, subtitle, onBack, o
         {/* ── Chat Messages Stream Area with WhatsApp Wallpaper Pattern ── */}
         <div
           ref={listRef}
+          onScroll={(e) => {
+            const el = e.currentTarget;
+            nearBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 120;
+          }}
           className="flex-1 min-h-0 p-3 sm:p-4 overflow-y-auto overscroll-contain space-y-3"
           style={{
             backgroundColor: "#efeae2",

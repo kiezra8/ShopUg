@@ -19,11 +19,12 @@ const ChatUnreadContext = createContext<ChatUnreadContextType>({ unread: 0, refr
 
 export function ChatUnreadProvider({ children }: { children: React.ReactNode }) {
   const { user, isAdmin } = useAuth();
+  const userId = user?.id ?? null;
   const [unread, setUnread] = useState(0);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const load = useCallback(async () => {
-    if (!user) {
+    if (!userId) {
       setUnread(0);
       return;
     }
@@ -41,7 +42,7 @@ export function ChatUnreadProvider({ children }: { children: React.ReactNode }) 
         const { count } = await supabase
           .from("messages")
           .select("id", { count: "exact", head: true })
-          .eq("conversation_user_id", user.id)
+          .eq("conversation_user_id", userId)
           .eq("sender_role", "admin")
           .is("read_at", null);
         setUnread(count || 0);
@@ -49,7 +50,7 @@ export function ChatUnreadProvider({ children }: { children: React.ReactNode }) 
     } catch {
       // keep the last known number
     }
-  }, [user, isAdmin]);
+  }, [userId, isAdmin]);
 
   // Several events can arrive together (e.g. marking a chat read) — recount once
   const refresh = useCallback(() => {
@@ -59,8 +60,8 @@ export function ChatUnreadProvider({ children }: { children: React.ReactNode }) 
 
   useEffect(() => {
     load();
-    if (!user) return;
-    const unsubscribe = subscribeToMessages(isAdmin ? null : user.id, () => refresh());
+    if (!userId) return;
+    const unsubscribe = subscribeToMessages(isAdmin ? null : userId, () => refresh());
     // Recount when coming back to the app
     const onVisible = () => document.visibilityState === "visible" && refresh();
     document.addEventListener("visibilitychange", onVisible);
@@ -69,7 +70,7 @@ export function ChatUnreadProvider({ children }: { children: React.ReactNode }) 
       document.removeEventListener("visibilitychange", onVisible);
       if (timer.current) clearTimeout(timer.current);
     };
-  }, [user, isAdmin, load, refresh]);
+  }, [userId, isAdmin, load, refresh]);
 
   return <ChatUnreadContext.Provider value={{ unread, refresh }}>{children}</ChatUnreadContext.Provider>;
 }
