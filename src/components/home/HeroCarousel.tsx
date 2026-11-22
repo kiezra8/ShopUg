@@ -73,7 +73,7 @@ export const HeroCarousel: React.FC = () => {
         {HERO_SLIDES.map((slide, index) => (
           <div
             key={slide.id}
-            className="w-full shrink-0 relative flex items-center"
+            className="w-full shrink-0 relative flex items-end"
             style={{ height: "clamp(220px, 55vw, 560px)" }}
             aria-hidden={currentSlide !== index}
           >
@@ -87,8 +87,9 @@ export const HeroCarousel: React.FC = () => {
                 className="object-cover object-center"
                 sizes="100vw"
               />
-              {/* Gradient: strong on bottom for mobile, left-side for desktop */}
-              <div className="absolute inset-0 bg-gradient-to-r from-black/75 via-black/35 to-transparent" />
+              {/* Soft shade in the bottom-left corner behind the words */}
+              <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-transparent" />
+              <div className="absolute inset-0 bg-gradient-to-r from-black/50 via-transparent to-transparent" />
             </div>
 
             {/* Tap anywhere on the slide to follow its link */}
@@ -96,17 +97,35 @@ export const HeroCarousel: React.FC = () => {
               <Link href={slide.link_url} className="absolute inset-0 z-10" aria-label={slide.title || "Open"} tabIndex={currentSlide === index ? 0 : -1} />
             )}
 
-            {/* Clean minimal slide content (no buttons, few words) */}
-            <div className="relative z-[5] w-[75%] sm:w-full sm:max-w-xl px-5 sm:px-10 md:px-16 text-left pointer-events-none">
-              {/* Title - clean and punchy */}
-              <h1 className="text-xl sm:text-2xl md:text-3xl lg:text-4xl font-black text-white leading-tight tracking-tight drop-shadow-md">
-                {slide.title}
-              </h1>
+            {/* Words: bottom-left, Uganda flag accent + "Buy Uganda, Build Uganda" campaign line */}
+            <div className="relative z-[5] w-[85%] sm:w-full sm:max-w-xl pl-5 pr-3 sm:pl-10 md:pl-16 pb-9 sm:pb-12 text-left pointer-events-none">
+              {/* Uganda flag stripe */}
+              <div className="flex h-1 w-14 sm:w-16 rounded-full overflow-hidden mb-2 sm:mb-3 shadow-sm" aria-hidden="true">
+                <span className="flex-1 bg-black" />
+                <span className="flex-1 bg-yellow-400" />
+                <span className="flex-1 bg-red-600" />
+              </div>
 
-              {/* Subtitle - very short and clean */}
-              <p className="text-gray-200 text-xs sm:text-sm font-medium mt-1 drop-shadow-sm max-w-md">
-                {slide.subtitle}
-              </p>
+              {/* Campaign line (hidden when the title already says it) */}
+              {!/build uganda/i.test(slide.title) && (
+                <p className="text-[10px] sm:text-xs font-bold uppercase tracking-[0.2em] text-white/85 mb-1 drop-shadow">
+                  Buy Uganda · Build Uganda
+                </p>
+              )}
+
+              {/* Title */}
+              {slide.title && (
+                <h1 className="text-2xl sm:text-3xl md:text-4xl lg:text-5xl font-black text-white leading-[1.1] tracking-tight drop-shadow-lg">
+                  {slide.title}
+                </h1>
+              )}
+
+              {/* Subtitle with a thin yellow rule on its left */}
+              {slide.subtitle && (
+                <p className="mt-2 sm:mt-3 border-l-2 border-yellow-400 pl-2.5 text-white/90 text-xs sm:text-sm md:text-base font-medium leading-snug max-w-md drop-shadow">
+                  {slide.subtitle}
+                </p>
+              )}
             </div>
           </div>
         ))}
