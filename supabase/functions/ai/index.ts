@@ -10,9 +10,9 @@
 const GEMINI_KEY = Deno.env.get("GEMINI_API_KEY") ?? "";
 const MODELS = (Deno.env.get("GEMINI_MODELS") ?? "gemini-3.5-flash,gemini-flash-lite-latest,gemini-3.8-flash")
   .split(",")
-  .map((m) => m.trim())
+  .map((m: string) => m.trim())
   .filter(Boolean);
-const ALLOWED_ORIGINS = (Deno.env.get("ALLOWED_ORIGINS") ?? "*").split(",").map((o) => o.trim());
+const ALLOWED_ORIGINS = (Deno.env.get("ALLOWED_ORIGINS") ?? "*").split(",").map((o: string) => o.trim());
 
 const MAX_AUDIO_BASE64 = 8 * 1024 * 1024; // ~6 MB of audio
 const MAX_TEXT = 4000;
@@ -142,7 +142,7 @@ Output format: JSON only
   }
 }
 
-Deno.serve(async (req) => {
+Deno.serve(async (req: Request) => {
   const cors = corsHeaders(req.headers.get("origin"));
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   if (req.method !== "POST") return new Response("Method not allowed", { status: 405, headers: cors });
