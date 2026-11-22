@@ -618,3 +618,11 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON
 
 -- Helper used by the security rules
 GRANT EXECUTE ON FUNCTION public.is_admin() TO anon, authenticated;
+
+-- >>> supabase/migrations/20261122000006_message_replies.sql
+-- ============================================================================
+-- UG Made — Reply to a specific chat message (text or voice note)
+-- Safe to re-run.
+-- ============================================================================
+ALTER TABLE public.messages
+  ADD COLUMN IF NOT EXISTS reply_to_id UUID REFERENCES public.messages(id) ON DELETE SET NULL;

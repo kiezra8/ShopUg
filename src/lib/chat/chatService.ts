@@ -14,6 +14,8 @@ export interface ChatMessage {
   audio_path: string | null;
   audio_duration: number | null;
   is_order: boolean;
+  /** The message this one replies to (if any) */
+  reply_to_id?: string | null;
   read_at: string | null;
   created_at: string;
 }
@@ -26,7 +28,8 @@ export interface Conversation {
   unread: number;
 }
 
-const COLUMNS = "id, conversation_user_id, sender_id, sender_role, body, audio_path, audio_duration, is_order, read_at, created_at";
+// "*" so the app keeps working whether or not the reply_to_id column has been added yet
+const COLUMNS = "*";
 
 export async function fetchMessages(conversationUserId: string): Promise<ChatMessage[]> {
   const { data, error } = await createClient()
@@ -47,22 +50,34 @@ export async function sendMessage(input: {
   audioPath?: string;
   audioDuration?: number;
   isOrder?: boolean;
+  replyToId?: string | null;
 }): Promise<ChatMessage> {
-  const { data, error } = await createClient()
-    .from("messages")
-    .insert({
-      conversation_user_id: input.conversationUserId,
-      sender_id: input.senderId,
-      sender_role: input.senderRole,
-      body: input.body ?? null,
-      audio_path: input.audioPath ?? null,
-      audio_duration: input.audioDuration ?? null,
-      is_order: input.isOrder ?? false,
-    })
-    .select(COLUMNS)
-    .single();
+  const row: Record<string, unknown> = {
+    conversation_user_id: input.conversationUserId,
+    sender_id: input.senderId,
+    sender_role: input.senderRole,
+    body: input.body ?? null,
+    audio_path: input.audioPath ?? null,
+    audio_duration: input.audioDuration ?? null,
+    is_order: input.isOrder ?? false,
+  };
+  if (input.replyToId) row.reply_to_id = input.replyToId;
+
+  const supabase = createClient();
+  let { data, error } = await supabase.from("messages").insert(row).select(COLUMNS).single();
+  // Database not yet updated with reply support → still send the message, just without the link
+  if (error && row.reply_to_id && /reply_to_id/i.test(error.message)) {
+    delete row.reply_to_id;
+    ({ data, error } = await supabase.from("messages").insert(row).select(COLUMNS).single());
+  }
   if (error) throw error;
   return data as ChatMessage;
+}
+
+/** Name + email of a customer (admin view) */
+export async function fetchCustomerProfile(userId: string): Promise<{ name: string; email: string }> {
+  const { data } = await createClient().from("profiles").select("full_name, email").eq("id", userId).maybeSingle();
+  return { name: data?.full_name || data?.email || "Customer", email: data?.email || "" };
 }
 
 /** Live inserts/updates. Pass a conversation id to listen to one thread, or null for all (admin). */

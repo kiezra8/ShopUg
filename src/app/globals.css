@@ -58,3 +58,13 @@ img,
 video {
   max-width: 100%;
 }
+
+/* Loading screen animations */
+@keyframes splashPulse {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.06); }
+}
+@keyframes splashBar {
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(200%); }
+}

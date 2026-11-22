@@ -21,7 +21,9 @@ import {
   Shield,
   ShoppingBag,
   PhoneCall,
-  Loader2
+  Loader2,
+  CornerUpLeft,
+  X
 } from "lucide-react";
 import { BottomNavigation } from "@/components/layout/BottomNavigation";
 import { useAuth } from "@/context/AuthContext";
@@ -30,6 +32,7 @@ import {
   ChatRole,
   Conversation,
   fetchConversations,
+  fetchCustomerProfile,
   fetchMessages,
   getVoiceNoteUrl,
   markConversationRead,
@@ -76,6 +79,11 @@ function ChatThread({ conversationUserId, viewerRole, title, subtitle, onBack, o
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [loadingMessages, setLoadingMessages] = useState(true);
   const [sendError, setSendError] = useState<string | null>(null);
+  // Message being replied to (text or voice note)
+  const [replyTo, setReplyTo] = useState<ChatMessage | null>(null);
+  const [highlightId, setHighlightId] = useState<string | null>(null);
+  const swipeRef = useRef<{ id: string; x: number; y: number } | null>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
   const [sending, setSending] = useState(false);
 
   const [inputText, setInputText] = useState("");
@@ -93,6 +101,9 @@ function ChatThread({ conversationUserId, viewerRole, title, subtitle, onBack, o
   const discardRef = useRef(false);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const orderSentRef = useRef(false);
+  // Latest reply target, read when a voice note finishes recording
+  const replyToRef = useRef<ChatMessage | null>(null);
+  replyToRef.current = replyTo;
   const recordingSecondsRef = useRef(0);
 
   const otherRole: ChatRole = viewerRole === "customer" ? "admin" : "customer";
@@ -132,13 +143,14 @@ function ChatThread({ conversationUserId, viewerRole, title, subtitle, onBack, o
   }, [messages, isRecording]);
 
   const send = useCallback(
-    async (fields: { body?: string; audioPath?: string; audioDuration?: number; isOrder?: boolean }) => {
+    async (fields: { body?: string; audioPath?: string; audioDuration?: number; isOrder?: boolean; replyToId?: string | null }) => {
       if (!user) return false;
       setSending(true);
       setSendError(null);
       try {
         const msg = await sendMessage({ conversationUserId, senderId: user.id, senderRole: viewerRole, ...fields });
         addMessage(msg);
+        setReplyTo(null);
         return true;
       } catch {
         setSendError("Message not sent. Check your connection and try again.");
@@ -166,7 +178,7 @@ function ChatThread({ conversationUserId, viewerRole, title, subtitle, onBack, o
     const text = inputText.trim();
     if (!text || sending) return;
     setInputText("");
-    const ok = await send({ body: text });
+    const ok = await send({ body: text, replyToId: replyTo?.id });
     if (!ok) setInputText(text);
   };
 
@@ -188,7 +200,7 @@ function ChatThread({ conversationUserId, viewerRole, title, subtitle, onBack, o
         setSending(true);
         try {
           const path = await uploadVoiceNote(conversationUserId, blob);
-          await send({ audioPath: path, audioDuration: Math.max(seconds, 1) });
+          await send({ audioPath: path, audioDuration: Math.max(seconds, 1), replyToId: replyToRef.current?.id });
         } catch {
           setSendError("Voice note not sent. Check your connection and try again.");
         } finally {
@@ -264,6 +276,26 @@ function ChatThread({ conversationUserId, viewerRole, title, subtitle, onBack, o
     setShowCallModal(false);
     if (callTimerRef.current) clearInterval(callTimerRef.current);
     setCallDuration(0);
+  };
+
+  const startReply = (msg: ChatMessage) => {
+    setReplyTo(msg);
+    setTimeout(() => inputRef.current?.focus(), 50);
+  };
+
+  /** Who wrote a message, as shown in reply previews */
+  const authorOf = (msg: ChatMessage) =>
+    msg.sender_role === viewerRole ? "You" : msg.sender_role === "admin" ? "UG Made Support" : title;
+
+  /** Short preview of a message (for quotes) */
+  const previewOf = (msg: ChatMessage) =>
+    msg.audio_path ? `🎙️ Voice note (${formatTimer(msg.audio_duration || 0)})` : (msg.body || "").slice(0, 120);
+
+  /** Jump to the original message when a quote is tapped */
+  const jumpTo = (id: string) => {
+    document.getElementById(`msg-${id}`)?.scrollIntoView({ behavior: "smooth", block: "center" });
+    setHighlightId(id);
+    setTimeout(() => setHighlightId((h) => (h === id ? null : h)), 1600);
   };
 
   return (
@@ -372,23 +404,60 @@ function ChatThread({ conversationUserId, viewerRole, title, subtitle, onBack, o
           {messages.map((msg) => {
             const isMine = msg.sender_role === viewerRole;
 
+            const quoted = msg.reply_to_id ? messages.find((m) => m.id === msg.reply_to_id) : undefined;
+
             return (
               <div
                 key={msg.id}
-                className={`flex w-full ${isMine ? "justify-end" : "justify-start"}`}
+                id={`msg-${msg.id}`}
+                className={`group flex w-full items-center gap-1 ${isMine ? "justify-end" : "justify-start"}`}
+                onTouchStart={(e) => (swipeRef.current = { id: msg.id, x: e.touches[0].clientX, y: e.touches[0].clientY })}
+                onTouchEnd={(e) => {
+                  const st = swipeRef.current;
+                  swipeRef.current = null;
+                  if (!st || st.id !== msg.id) return;
+                  const dx = e.changedTouches[0].clientX - st.x;
+                  const dy = Math.abs(e.changedTouches[0].clientY - st.y);
+                  if (dx > 60 && dy < 40) startReply(msg); // swipe right → reply (like WhatsApp)
+                }}
               >
+                {/* Reply button (left of my messages) */}
+                {isMine && (
+                  <button
+                    type="button"
+                    onClick={() => startReply(msg)}
+                    className="p-1.5 rounded-full text-[#54656f] bg-white/70 shadow-2xs opacity-60 sm:opacity-0 sm:group-hover:opacity-100 transition"
+                    aria-label="Reply to this message"
+                  >
+                    <CornerUpLeft size={15} />
+                  </button>
+                )}
                 <div
-                  className={`relative max-w-[85%] sm:max-w-[75%] rounded-2xl p-2.5 sm:p-3 shadow-2xs text-xs sm:text-sm leading-relaxed ${
+                  className={`relative max-w-[80%] sm:max-w-[75%] rounded-2xl p-2.5 sm:p-3 shadow-2xs text-xs sm:text-sm leading-relaxed transition ${
                     isMine
                       ? "bg-[#d9fdd3] text-[#111b21] rounded-tr-xs"
                       : "bg-[#ffffff] text-[#111b21] rounded-tl-xs"
-                  }`}
+                  } ${highlightId === msg.id ? "ring-2 ring-[#00a884] ring-offset-2" : ""}`}
                 >
                   {/* Sender label for the other side */}
                   {!isMine && (
                     <div className="flex items-center gap-1 text-[11px] font-black text-[#008069] mb-1">
                       <span>{msg.sender_role === "admin" ? "UG Made Agent • Kampala HQ" : title}</span>
                     </div>
+                  )}
+
+                  {/* Quoted message this one replies to — tap to jump to it */}
+                  {msg.reply_to_id && (
+                    <button
+                      type="button"
+                      onClick={() => quoted && jumpTo(quoted.id)}
+                      className={`block w-full text-left mb-1.5 rounded-lg border-l-4 border-[#00a884] px-2 py-1 ${
+                        isMine ? "bg-[#c6efc0]" : "bg-[#f0f2f5]"
+                      }`}
+                    >
+                      <span className="block text-[11px] font-black text-[#008069]">{quoted ? authorOf(quoted) : "Message"}</span>
+                      <span className="block text-[11px] text-[#54656f] line-clamp-2">{quoted ? previewOf(quoted) : "Original message not available"}</span>
+                    </button>
                   )}
 
                   {msg.is_order && (
@@ -458,6 +527,17 @@ function ChatThread({ conversationUserId, viewerRole, title, subtitle, onBack, o
                       ))}
                   </div>
                 </div>
+                {/* Reply button (right of their messages) */}
+                {!isMine && (
+                  <button
+                    type="button"
+                    onClick={() => startReply(msg)}
+                    className="p-1.5 rounded-full text-[#54656f] bg-white/70 shadow-2xs opacity-60 sm:opacity-0 sm:group-hover:opacity-100 transition"
+                    aria-label="Reply to this message"
+                  >
+                    <CornerUpLeft size={15} />
+                  </button>
+                )}
               </div>
             );
           })}
@@ -473,6 +553,20 @@ function ChatThread({ conversationUserId, viewerRole, title, subtitle, onBack, o
 
         {/* ── WhatsApp Bottom Input Bar ── */}
         <div className="sticky bottom-0 z-30 bg-[#f0f2f5] p-2 border-t border-gray-200">
+          {/* Replying to… */}
+          {replyTo && (
+            <div className="flex items-center gap-2 mb-2 bg-white rounded-xl px-3 py-2 border-l-4 border-[#00a884] shadow-2xs">
+              <CornerUpLeft size={15} className="text-[#00a884] shrink-0" />
+              <div className="flex-1 min-w-0">
+                <span className="block text-[11px] font-black text-[#008069]">Replying to {authorOf(replyTo)}</span>
+                <span className="block text-xs text-[#54656f] truncate">{previewOf(replyTo)}</span>
+              </div>
+              <button type="button" onClick={() => setReplyTo(null)} className="p-1 text-gray-500 hover:text-gray-800" aria-label="Cancel reply">
+                <X size={16} />
+              </button>
+            </div>
+          )}
+
           {/* Voice recording active mode */}
           {isRecording ? (
             <div className="flex items-center justify-between bg-white rounded-full px-4 py-2.5 shadow-sm border border-red-200 animate-in fade-in">
@@ -515,8 +609,9 @@ function ChatThread({ conversationUserId, viewerRole, title, subtitle, onBack, o
                 </button>
 
                 <input
+                  ref={inputRef}
                   type="text"
-                  placeholder="Type a message or order details..."
+                  placeholder={replyTo ? "Type your reply..." : "Type a message or order details..."}
                   value={inputText}
                   onChange={(e) => setInputText(e.target.value)}
                   className="flex-1 bg-transparent px-2 text-xs sm:text-sm text-gray-900 focus:outline-none"
@@ -723,7 +818,30 @@ function ChatContent() {
   const searchParams = useSearchParams();
   const orderParam = searchParams.get("order");
   const { user, loading, isAdmin } = useAuth();
-  const [openConversation, setOpenConversation] = useState<Conversation | null>(null);
+  // Admin: the open customer chat lives in the URL (?c=<customer id>), so the back button
+  // — in the chat header or the phone's own back — returns to the list of chats.
+  const openId = searchParams.get("c");
+  const [openInfo, setOpenInfo] = useState<{ name: string; email: string } | null>(null);
+  const knownRef = useRef<Map<string, { name: string; email: string }>>(new Map());
+
+  useEffect(() => {
+    if (!isAdmin || !openId) {
+      setOpenInfo(null);
+      return;
+    }
+    const known = knownRef.current.get(openId);
+    if (known) {
+      setOpenInfo(known);
+      return;
+    }
+    let active = true;
+    fetchCustomerProfile(openId)
+      .then((info) => active && setOpenInfo(info))
+      .catch(() => active && setOpenInfo({ name: "Customer", email: "" }));
+    return () => {
+      active = false;
+    };
+  }, [isAdmin, openId]);
 
   // Chat requires an account — send guests to sign in / sign up, then back here
   useEffect(() => {
@@ -741,15 +859,25 @@ function ChatContent() {
   }
 
   if (isAdmin) {
-    if (!openConversation) return <AdminInbox onOpen={setOpenConversation} />;
+    if (!openId) {
+      return (
+        <AdminInbox
+          onOpen={(c: Conversation) => {
+            knownRef.current.set(c.userId, { name: c.name, email: c.email });
+            router.push(`/chat?c=${encodeURIComponent(c.userId)}`);
+          }}
+        />
+      );
+    }
     return (
       <ChatThread
-        key={openConversation.userId}
-        conversationUserId={openConversation.userId}
+        key={openId}
+        conversationUserId={openId}
         viewerRole="admin"
-        title={openConversation.name}
-        subtitle={openConversation.email || "UG Made customer"}
-        onBack={() => setOpenConversation(null)}
+        title={openInfo?.name || "Customer"}
+        subtitle={openInfo?.email || "UG Made customer"}
+        // Opened from the list → go back to it; opened directly (e.g. from a notification) → show the list
+        onBack={() => (knownRef.current.has(openId) ? router.back() : router.replace("/chat"))}
       />
     );
   }

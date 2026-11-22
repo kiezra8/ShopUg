@@ -7,6 +7,8 @@ import { AuthProvider } from "@/context/AuthContext";
 import { LanguageProvider } from "@/context/LanguageContext";
 import { ProductsProvider } from "@/context/ProductsContext";
 import { SiteContentProvider } from "@/context/SiteContentContext";
+import { AppSplash } from "@/components/layout/AppSplash";
+import { MessageNotifier } from "@/components/layout/MessageNotifier";
 
 const inter = Inter({
   subsets: ["latin"],
@@ -71,6 +73,8 @@ export default function RootLayout({
               <SiteContentProvider>
                 <WishlistProvider>
                   <CartProvider>
+                    <AppSplash />
+                    <MessageNotifier />
                     {children}
                   </CartProvider>
                 </WishlistProvider>

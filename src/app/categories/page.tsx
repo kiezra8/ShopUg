@@ -52,14 +52,11 @@ export default function CategoriesDirectoryPage() {
                 />
                 <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/25 to-transparent group-hover:from-black/85 transition-opacity" />
                 
-                {/* Category name & subcategory count inside card at bottom */}
+                {/* Category name inside card at bottom */}
                 <div className="absolute inset-x-2 bottom-2 text-center text-white">
-                  <h3 className="font-black text-xs sm:text-sm drop-shadow line-clamp-1">
+                  <h3 className="font-black text-xs sm:text-sm drop-shadow line-clamp-2">
                     {cat.name}
                   </h3>
-                  <span className="text-[10px] text-green-300 font-bold block drop-shadow-xs mt-0.5">
-                    {cat.subcategories.length} subcategories →
-                  </span>
                 </div>
               </div>
             </Link>
