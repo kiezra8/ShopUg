@@ -14,6 +14,8 @@ export const HeroCarousel: React.FC = () => {
   const [touchStartX, setTouchStartX] = useState<number | null>(null);
   const [touchEndX, setTouchEndX] = useState<number | null>(null);
   const timerRef = useRef<NodeJS.Timeout | null>(null);
+  // Each photo's real shape (width ÷ height), measured when it loads
+  const [ratios, setRatios] = useState<Record<string, number>>({});
 
   const count = HERO_SLIDES.length;
   const nextSlide = useCallback(() => {
@@ -51,8 +53,12 @@ export const HeroCarousel: React.FC = () => {
 
   if (!count) {
     // Nothing set up yet: keep the space while loading, otherwise show no carousel
-    return loading ? <div className="w-full bg-gray-100 animate-pulse" style={{ height: "clamp(220px, 55vw, 560px)" }} /> : null;
+    return loading ? <div className="w-full bg-gray-100 animate-pulse" style={{ aspectRatio: "16 / 9", maxHeight: "70vh" }} /> : null;
   }
+
+  // The banner takes the shape of the current photo, so the photo fills it completely
+  // without being cut. Very tall photos are capped so they don't take over the screen.
+  const activeRatio = ratios[HERO_SLIDES[currentSlide]?.id] || 16 / 9;
 
   return (
     <div
@@ -64,33 +70,36 @@ export const HeroCarousel: React.FC = () => {
       onTouchEnd={handleTouchEnd}
       aria-roledescription="carousel"
       aria-label="UG Made Promotional Slides"
+      style={{ aspectRatio: String(activeRatio), maxHeight: "75vh", transition: "aspect-ratio 0.5s ease" }}
     >
       {/* Slides */}
       <div
-        className="flex transition-transform duration-700 ease-in-out"
+        className="flex h-full transition-transform duration-700 ease-in-out"
         style={{ transform: `translateX(-${currentSlide * 100}%)` }}
       >
         {HERO_SLIDES.map((slide, index) => (
           <div
             key={slide.id}
-            className="w-full shrink-0 relative flex items-end"
-            style={{ height: "clamp(220px, 55vw, 560px)" }}
+            className="w-full h-full shrink-0 relative flex items-end"
             aria-hidden={currentSlide !== index}
           >
             {/* Background image */}
             <div className="absolute inset-0">
-              {/* Blurred copy fills the empty sides so any photo shape looks good */}
-              <div className="absolute inset-0 scale-110 blur-2xl opacity-60" aria-hidden="true">
-                <SafeImage src={slide.image_url} alt="" fill className="object-cover" sizes="100vw" />
-              </div>
-              {/* The full photo — never cropped */}
+              {/* The photo fills the whole banner (banner matches the photo's shape) */}
               <SafeImage
                 src={slide.image_url}
                 alt={slide.title || "UG Made"}
                 fill
                 priority={index === 0}
-                className="object-contain object-center"
+                className="object-cover object-center"
                 sizes="100vw"
+                onLoad={(e) => {
+                  const img = e.currentTarget;
+                  if (img.naturalWidth && img.naturalHeight) {
+                    const r = img.naturalWidth / img.naturalHeight;
+                    setRatios((prev) => (prev[slide.id] === r ? prev : { ...prev, [slide.id]: r }));
+                  }
+                }}
               />
               {/* Light shade only behind the text, so the photo stays clearly visible */}
               {(slide.title || slide.subtitle || slide.badge_text) && (
