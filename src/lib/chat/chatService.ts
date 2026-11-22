@@ -14,6 +14,9 @@ export interface ChatMessage {
   audio_path: string | null;
   audio_duration: number | null;
   is_order: boolean;
+  /** Sent automatically by UG Made (payment instructions, confirmations, delivery updates) */
+  is_auto?: boolean;
+  order_id?: string | null;
   /** The message this one replies to (if any) */
   reply_to_id?: string | null;
   read_at: string | null;

@@ -41,6 +41,17 @@ interface AuthContextType {
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 const MODE_STORAGE_KEY = "miu_role_mode";
+// Last known account details, so screens (like chat) open instantly instead of waiting on the network
+const PROFILE_CACHE_KEY = "ugmade-profile";
+
+function readCachedProfile(id: string): UserProfile | null {
+  try {
+    const cached = JSON.parse(localStorage.getItem(PROFILE_CACHE_KEY) || "null");
+    return cached && cached.id === id ? (cached as UserProfile) : null;
+  } catch {
+    return null;
+  }
+}
 
 function friendlyError(message: string): string {
   const m = message.toLowerCase();
@@ -63,17 +74,42 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     currentIdRef.current = user?.id ?? null;
   }, [user?.id]);
 
+  /** Admin lands in admin view unless they last chose customer view */
+  const applyMode = useCallback((profile: UserProfile) => {
+    let saved: string | null = null;
+    try {
+      saved = localStorage.getItem(MODE_STORAGE_KEY);
+    } catch {
+      // ignore
+    }
+    setMode(profile.role === "admin" && saved !== "customer" ? "admin" : "customer");
+  }, []);
+
   const loadProfile = useCallback(
     async (authUser: User | null) => {
       if (!authUser) {
         setUser(null);
+        try {
+          localStorage.removeItem(PROFILE_CACHE_KEY);
+        } catch {
+          // ignore
+        }
         return;
       }
-      const { data } = await supabase
+      const { data, error } = await supabase
         .from("profiles")
         .select("id, email, full_name, phone, role, payment_method, payment_phone, created_at")
         .eq("id", authUser.id)
         .maybeSingle();
+      if (error) {
+        // Offline / temporary failure: keep the saved details rather than guessing the role
+        const cached = readCachedProfile(authUser.id);
+        if (cached) {
+          setUser(cached);
+          applyMode(cached);
+          return;
+        }
+      }
 
       const profile: UserProfile = {
         id: authUser.id,
@@ -86,24 +122,31 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         created_at: data?.created_at || authUser.created_at,
       };
       setUser(profile);
-
-      // Admin lands in admin view unless they last chose customer view
-      let saved: string | null = null;
+      applyMode(profile);
       try {
-        saved = localStorage.getItem(MODE_STORAGE_KEY);
+        localStorage.setItem(PROFILE_CACHE_KEY, JSON.stringify(profile));
       } catch {
         // ignore
       }
-      setMode(profile.role === "admin" && saved !== "customer" ? "admin" : "customer");
     },
-    [supabase]
+    [supabase, applyMode]
   );
 
   useEffect(() => {
     let active = true;
     supabase.auth.getSession().then(async ({ data }) => {
       if (!active) return;
-      await loadProfile(data.session?.user ?? null);
+      const authUser = data.session?.user ?? null;
+      const cached = authUser ? readCachedProfile(authUser.id) : null;
+      if (cached) {
+        // Show the app right away with the saved details, refresh them quietly
+        setUser(cached);
+        applyMode(cached);
+        setLoading(false);
+        loadProfile(authUser).catch(() => {});
+        return;
+      }
+      await loadProfile(authUser).catch(() => {});
       if (active) setLoading(false);
     });
     const { data: sub } = supabase.auth.onAuthStateChange((event, session) => {
@@ -118,7 +161,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       active = false;
       sub.subscription.unsubscribe();
     };
-  }, [supabase, loadProfile]);
+  }, [supabase, loadProfile, applyMode]);
 
   // Ask the browser to keep this site's saved data (including the login) permanently,
   // so the phone doesn't clear it to free up space — people stay signed in.
@@ -143,7 +186,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   };
 
   const signIn = async (email: string, password: string): Promise<AuthResult> => {
-    const { data, error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
+    // Boda riders sign in with the short login the admin gave them (e.g. "john256")
+    let login = email.trim().toLowerCase();
+    if (login && !login.includes("@")) login = `${login}@riders.ugmade.app`;
+    const { data, error } = await supabase.auth.signInWithPassword({ email: login, password });
     if (error) return { error: friendlyError(error.message) };
     await loadProfile(data.user);
     return { error: null };
@@ -182,6 +228,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setMode("customer");
     try {
       localStorage.removeItem(MODE_STORAGE_KEY);
+      localStorage.removeItem(PROFILE_CACHE_KEY);
+      // Saved chats belong to the person who signed out
+      Object.keys(localStorage)
+        .filter((k) => k.startsWith("ugm_chat_"))
+        .forEach((k) => localStorage.removeItem(k));
     } catch {
       // ignore
     }

@@ -1,9 +1,72 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { User, CreditCard, Info, LogOut, Check, Loader2, Smartphone, Banknote } from "lucide-react";
+import Link from "next/link";
+import { User, CreditCard, Info, LogOut, Check, Loader2, Smartphone, Banknote, Package, MapPin, MessageCircle } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { PaymentMethod } from "@/types/marketplace";
+import { formatUGX } from "@/lib/utils/formatters";
+import { DbOrder, ORDER_STATUS_LABELS, fetchMyOrders, subscribeToOrders } from "@/lib/data/orderService";
+
+/** The customer's orders with live status and a Track button */
+function MyOrders() {
+  const [orders, setOrders] = useState<DbOrder[] | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    const load = () =>
+      fetchMyOrders()
+        .then((list) => active && setOrders(list))
+        .catch(() => active && setOrders([]));
+    load();
+    const unsubscribe = subscribeToOrders(null, () => load());
+    return () => {
+      active = false;
+      unsubscribe();
+    };
+  }, []);
+
+  return (
+    <div className="bg-white border border-gray-200 rounded-2xl p-5 sm:p-6 shadow-2xs">
+      <h2 className="text-base font-black text-gray-900 mb-3 flex items-center gap-2">
+        <Package size={18} className="text-emerald-700" />
+        My Orders
+      </h2>
+      {orders === null ? (
+        <div className="py-4 text-gray-400">
+          <Loader2 size={18} className="animate-spin" />
+        </div>
+      ) : orders.length === 0 ? (
+        <p className="text-xs text-gray-500">No orders yet. Add products to your cart and tap Order Now.</p>
+      ) : (
+        <ul className="divide-y divide-gray-100">
+          {orders.map((o) => {
+            const trackable = ["confirmed", "assigned", "picked_up"].includes(o.status);
+            return (
+              <li key={o.id} className="py-3 flex items-center gap-3">
+                <div className="flex-1 min-w-0">
+                  <p className="text-sm font-bold text-gray-900">{o.order_number}</p>
+                  <p className="text-[11px] text-gray-500">
+                    {new Date(o.created_at).toLocaleDateString()} · {formatUGX(o.total_ugx)} · {ORDER_STATUS_LABELS[o.status]}
+                  </p>
+                </div>
+                {o.status === "awaiting_payment" ? (
+                  <Link href="/chat" className="shrink-0 inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-[#075E54] text-white text-xs font-bold">
+                    <MessageCircle size={13} /> Pay
+                  </Link>
+                ) : trackable ? (
+                  <Link href={`/track?order=${o.id}`} className="shrink-0 inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-emerald-700 text-white text-xs font-bold">
+                    <MapPin size={13} /> Track
+                  </Link>
+                ) : null}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </div>
+  );
+}
 
 const PAYMENT_OPTIONS: { id: PaymentMethod; label: string; hint: string; needsPhone: boolean }[] = [
   { id: "mtn_momo", label: "MTN Mobile Money", hint: "Pay from your MTN MoMo wallet", needsPhone: true },
@@ -61,6 +124,8 @@ export const AccountView: React.FC = () => {
           </p>
         </div>
       </div>
+
+      <MyOrders />
 
       {/* Payment method */}
       <form onSubmit={handleSave} className="bg-white border border-gray-200 rounded-2xl p-5 sm:p-6 shadow-2xs">

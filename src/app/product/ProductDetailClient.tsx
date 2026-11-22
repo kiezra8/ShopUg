@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
+import { trackEvent } from "@/lib/personalization";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { 
@@ -65,6 +66,11 @@ function ProductDetailView({ product }: { product: Product }) {
   const { products } = useProducts();
   const reviews = mockDb.getReviewsByProductId(product.id);
 
+  // Remember interest in this product (only if the customer accepted cookies)
+  useEffect(() => {
+    trackEvent({ type: "product_view", productId: product.id, categoryId: product.category_id });
+  }, [product.id, product.category_id]);
+
   const { addToCart } = useCart();
   const { isInWishlist, toggleWishlist } = useWishlist();
 
@@ -110,13 +116,15 @@ function ProductDetailView({ product }: { product: Product }) {
 
   const handleAddToCart = () => {
     addToCart(product, quantity, selectedVariants, purchaseType);
+    trackEvent({ type: "cart_add", productId: product.id, categoryId: product.category_id });
     setAddedSuccess(true);
     setTimeout(() => setAddedSuccess(false), 2000);
   };
 
   const handleBuyNow = () => {
     addToCart(product, quantity, selectedVariants, purchaseType);
-    router.push("/checkout");
+    trackEvent({ type: "cart_add", productId: product.id, categoryId: product.category_id });
+    router.push("/cart");
   };
 
   // Group variants by name (e.g. "Size", "Color", "Grind Type")

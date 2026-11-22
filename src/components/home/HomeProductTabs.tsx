@@ -5,6 +5,7 @@ import { Zap, Timer } from "lucide-react";
 import { Product } from "@/types/marketplace";
 import { ProductCard } from "@/components/product/ProductCard";
 import { AllProductsCatalog } from "@/components/home/AllProductsCatalog";
+import { PREFS_CHANGED_EVENT, PreferenceSummary, getMyPreferences, preferenceScore, recommendProducts } from "@/lib/personalization";
 
 interface HomeProductTabsProps {
   products: Product[];
@@ -13,11 +14,23 @@ interface HomeProductTabsProps {
 export const HomeProductTabs: React.FC<HomeProductTabsProps> = ({ products }) => {
   const [activeTab, setActiveTab] = useState<"trending" | "all" | "discounts">("trending");
 
-  // Filtered sets
-  const allTrending = useMemo(
-    () => products.filter((p) => p.is_trending || p.sales_count > 100),
-    [products]
-  );
+  // This customer's tastes (only if they accepted cookies) — updates as they browse
+  const [prefs, setPrefs] = useState<PreferenceSummary | null>(null);
+  useEffect(() => {
+    const read = () => setPrefs(getMyPreferences(products));
+    read();
+    window.addEventListener(PREFS_CHANGED_EVENT, read);
+    return () => window.removeEventListener(PREFS_CHANGED_EVENT, read);
+  }, [products]);
+
+  const recommended = useMemo(() => (prefs ? recommendProducts(products, prefs, 4) : []), [products, prefs]);
+
+  // Filtered sets — trending puts products matching the customer's taste first
+  const allTrending = useMemo(() => {
+    const list = products.filter((p) => p.is_trending || p.sales_count > 100);
+    if (!prefs || prefs.eventCount === 0) return list;
+    return [...list].sort((a, b) => preferenceScore(b, prefs) - preferenceScore(a, prefs) || b.sales_count - a.sales_count);
+  }, [products, prefs]);
   const allDiscounts = useMemo(
     () => products.filter((p) => p.is_flash_sale || (p.discount_percentage && p.discount_percentage > 0)),
     [products]
@@ -40,6 +53,18 @@ export const HomeProductTabs: React.FC<HomeProductTabsProps> = ({ products }) =>
 
   return (
     <section className="my-6">
+      {/* ── Recommended for this customer ── */}
+      {recommended.length >= 2 && (
+        <div className="mb-6">
+          <h2 className="text-sm sm:text-base font-black text-gray-900 uppercase tracking-tight mb-3 px-1">Recommended for you</h2>
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2.5 sm:gap-3.5">
+            {recommended.map((product) => (
+              <ProductCard key={product.id} product={product} />
+            ))}
+          </div>
+        </div>
+      )}
+
       {/* ── Section Tabs Switcher (Clean labels without numbers) ── */}
       <div className="flex items-center gap-1 sm:gap-2 border-b border-gray-200 mb-5 overflow-x-auto no-scrollbar pb-1">
         <button

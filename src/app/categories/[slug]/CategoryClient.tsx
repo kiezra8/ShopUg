@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useState, useMemo, Suspense } from "react";
+import React, { useState, useMemo, useEffect, Suspense } from "react";
+import { trackEvent } from "@/lib/personalization";
 import { SafeImage } from "@/components/ui/SafeImage";
 import { useSiteContent } from "@/context/SiteContentContext";
 import { siteImageKey } from "@/lib/data/siteService";
@@ -25,6 +26,9 @@ function CategoryContent() {
   const [sortBy, setSortBy] = useState<string>("popular");
   const [priceRange, setPriceRange] = useState<string>("all");
   const { products: PRODUCTS } = useProducts();
+  useEffect(() => {
+    trackEvent({ type: "category_view", categoryId: category.id });
+  }, [category.id]);
   const { imageFor } = useSiteContent();
 
   const filteredProducts = useMemo(() => {

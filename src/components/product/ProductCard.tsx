@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
+import { trackEvent } from "@/lib/personalization";
 import { SafeImage } from "@/components/ui/SafeImage";
 import Link from "next/link";
 import { Heart, ShoppingCart, Check, Star } from "lucide-react";
@@ -27,6 +28,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, compact = fal
     e.preventDefault();
     e.stopPropagation();
     addToCart(product, 1);
+    trackEvent({ type: "cart_add", productId: product.id, categoryId: product.category_id });
     setIsAdded(true);
     setTimeout(() => setIsAdded(false), 1600);
   };

@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useRef, useCallback, Suspense } from "react";
+import Link from "next/link";
 import { SafeImage } from "@/components/ui/SafeImage";
 import { useSiteContent } from "@/context/SiteContentContext";
 import { siteImageKey } from "@/lib/data/siteService";
@@ -41,6 +42,36 @@ import {
   uploadVoiceNote,
 } from "@/lib/chat/chatService";
 
+
+/** Message text with tappable links: "/track?order=…" opens live tracking, web addresses open in a new tab */
+function MessageText({ text }: { text: string }) {
+  const parts = text.split(/(\/track\?order=[0-9a-fA-F-]+|https?:\/\/[^\s]+)/g);
+  return (
+    <>
+      {parts.map((part, i) => {
+        if (/^\/track\?order=/.test(part)) {
+          return (
+            <Link
+              key={i}
+              href={part}
+              className="inline-flex items-center gap-1 my-1 px-3 py-1.5 rounded-full bg-[#00a884] text-white text-xs font-bold no-underline"
+            >
+              🏍️ Track your order live
+            </Link>
+          );
+        }
+        if (/^https?:\/\//.test(part)) {
+          return (
+            <a key={i} href={part} target="_blank" rel="noopener noreferrer" className="text-[#027eb5] underline break-all">
+              {part}
+            </a>
+          );
+        }
+        return <React.Fragment key={i}>{part}</React.Fragment>;
+      })}
+    </>
+  );
+}
 
 const formatTime = (iso: string) => new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 
@@ -122,7 +153,19 @@ function ChatThread({ conversationUserId, viewerRole, title, subtitle, onBack, o
   // Load + live updates
   useEffect(() => {
     let active = true;
-    setLoadingMessages(true);
+    // Show the last saved conversation instantly, then load the latest from the server
+    const cacheKey = `ugm_chat_${conversationUserId}`;
+    let hasCache = false;
+    try {
+      const cached = JSON.parse(localStorage.getItem(cacheKey) || "null");
+      if (Array.isArray(cached) && cached.length) {
+        setMessages(cached);
+        hasCache = true;
+      }
+    } catch {
+      // ignore
+    }
+    setLoadingMessages(!hasCache);
     fetchMessages(conversationUserId)
       .then((list) => active && setMessages(list))
       .catch(() => active && setSendError("Couldn't load messages. Check your connection."))
@@ -138,6 +181,16 @@ function ChatThread({ conversationUserId, viewerRole, title, subtitle, onBack, o
       unsubscribe();
     };
   }, [conversationUserId, otherRole, addMessage]);
+
+  // Keep the latest messages on the device so the chat opens instantly next time
+  useEffect(() => {
+    if (!messages.length) return;
+    try {
+      localStorage.setItem(`ugm_chat_${conversationUserId}`, JSON.stringify(messages.slice(-80)));
+    } catch {
+      // storage full — not critical
+    }
+  }, [messages, conversationUserId]);
 
   // Auto-scroll the message list (never the page) — only when a NEW message arrives.
   // Read-tick updates don't move the list, and someone reading older messages isn't yanked down.
@@ -496,10 +549,14 @@ function ChatThread({ conversationUserId, viewerRole, title, subtitle, onBack, o
                     <div className="text-[10px] font-black uppercase tracking-wider text-[#008069] mb-1">🛒 Order</div>
                   )}
 
+                  {msg.is_auto && (
+                    <div className="text-[10px] font-bold uppercase tracking-wider text-[#8696a0] mb-0.5">Automatic reply</div>
+                  )}
+
                   {/* Text content with whitespace preserve for order format */}
                   {msg.body && (
                     <div className="whitespace-pre-line font-normal break-words text-[13px] sm:text-sm">
-                      {msg.body}
+                      <MessageText text={msg.body} />
                     </div>
                   )}
 

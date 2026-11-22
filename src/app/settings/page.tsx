@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { 
   Settings, 
@@ -12,7 +13,6 @@ import {
   LogOut, 
   ChevronRight, 
   Check, 
-  Store, 
   SlidersHorizontal,
   Globe,
   KeyRound
@@ -330,6 +330,12 @@ function AdminSettings() {
 
 export default function SettingsPage() {
   const { user, isAdmin, loading } = useAuth();
+  const router = useRouter();
+
+  // Boda riders use their own screen
+  useEffect(() => {
+    if (!loading && user?.role === "rider") router.replace("/rider");
+  }, [loading, user?.role, router]);
 
   if (!loading && user && isAdmin) return <AdminSettings />;
 

@@ -39,7 +39,7 @@ export type OrderStatus =
   | 'delivered' 
   | 'cancelled';
 
-export type UserRole = 'customer' | 'admin';
+export type UserRole = 'customer' | 'admin' | 'rider';
 
 export interface UserProfile {
   id: string;

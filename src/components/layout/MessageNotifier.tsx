@@ -212,7 +212,7 @@ export function MessageNotifier() {
 
       {/* One-time offer to enable alerts when the app is in the background */}
       {showPrompt && !alert && (
-        <div className={`fixed ${onChat ? "top-16" : "bottom-20 md:bottom-4"} inset-x-3 sm:inset-x-auto sm:right-4 sm:w-80 z-[90]`}>
+        <div className={`fixed ${onChat ? "top-16" : "top-20"} inset-x-3 sm:inset-x-auto sm:right-4 sm:w-80 z-[90]`}>
           <div className="flex items-center gap-2.5 bg-white border border-gray-200 rounded-2xl shadow-xl p-3">
             <BellRing size={20} className="text-emerald-700 shrink-0" />
             <p className="flex-1 text-xs text-gray-700">

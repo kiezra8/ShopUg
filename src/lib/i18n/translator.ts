@@ -7,7 +7,7 @@
 // Results are cached per language in memory + localStorage so each string is only translated once.
 
 import { AppLanguage, getLanguage } from "./languages";
-import { geminiTranslateUi, hasGemini } from "@/lib/ai/gemini";
+import { checkAiAvailable, geminiTranslateUi, hasGemini } from "@/lib/ai/gemini";
 
 const SUNBIRD_KEY_STORAGE = "miu_sunbird_api_key";
 const CACHE_PREFIX = "miu_i18n_cache_";
@@ -226,6 +226,7 @@ export async function translateBatch(texts: string[], langCode: string): Promise
     return true;
   });
 
+  await checkAiAvailable(); // know whether the AI can help before choosing providers
   for (const provider of availableProviders(lang)) {
     if (!missing.length) break;
     let translated: (string | null)[] = [];

@@ -26,5 +26,13 @@
       "type": "image/png",
       "purpose": "maskable"
     }
-  ]
+  ],
+  "id": "/",
+  "scope": "/",
+  "categories": [
+    "shopping",
+    "lifestyle"
+  ],
+  "lang": "en-UG",
+  "prefer_related_applications": false
 }

@@ -16,7 +16,7 @@ import { Mic, Square, X, Sparkles, AlertCircle, ArrowRight, RotateCcw, Loader2 }
 import { useLanguage } from "@/context/LanguageContext";
 import { APP_LANGUAGES, getLanguage } from "@/lib/i18n/languages";
 import { getSavedSunbirdKey, sunbirdSpeechToText, translateToEnglish } from "@/lib/i18n/translator";
-import { geminiTranscribeSearch, hasGemini } from "@/lib/ai/gemini";
+import { geminiTranscribeSearch, checkAiAvailable } from "@/lib/ai/gemini";
 import { translateWithFreeAI, cleanIntentPhrases, healVoiceTranscription } from "@/lib/utils/aiSearchAssistant";
 import { searchProducts, LocalMatch } from "@/lib/utils/localSearch";
 import { useProducts } from "@/context/ProductsContext";
@@ -68,9 +68,8 @@ export const VoiceSearchModal: React.FC<VoiceSearchModalProps> = ({ isOpen, onCl
   const alternativesRef = useRef("");
   const finishRef = useRef<(() => void) | null>(null);
 
-  // Which engine hears the user: Sunbird (Ugandan ASR) → Gemini (audio AI) → browser speech engine
-  const aiEngine: "sunbird" | "gemini" | null =
-    lang.sunbird && getSavedSunbirdKey() ? "sunbird" : hasGemini() ? "gemini" : null;
+  // Which engine is hearing the user (Sunbird / Gemini AI when they're really available, otherwise the browser)
+  const [aiEngine, setAiEngine] = useState<"sunbird" | "gemini" | null>(null);
 
   // Follow the app language when the modal opens
   useEffect(() => {
@@ -227,7 +226,7 @@ export const VoiceSearchModal: React.FC<VoiceSearchModalProps> = ({ isOpen, onCl
   }, [lang.code, lang.name, monitorLevel, processSpeech, releaseAudio]);
 
   const startBrowserRecognition = useCallback(
-    (locale: string, isFallback: boolean) => {
+    (locale: string, nextLocale: string | null) => {
       const SR = getSpeechRecognition();
       if (!SR) {
         setError("Voice search needs Chrome, Edge or Safari. You can also type the word in the search bar.");
@@ -237,7 +236,8 @@ export const VoiceSearchModal: React.FC<VoiceSearchModalProps> = ({ isOpen, onCl
       const recognition = new SR();
       recognitionRef.current = recognition;
       recognition.lang = locale;
-      recognition.continuous = true;
+      // One phrase at a time: "continuous" mode repeats words on Android Chrome ("shoes shoes shoes")
+      recognition.continuous = false;
       recognition.interimResults = true;
       recognition.maxAlternatives = 3;
       let finished = false;
@@ -276,12 +276,9 @@ export const VoiceSearchModal: React.FC<VoiceSearchModalProps> = ({ isOpen, onCl
       };
       recognition.onerror = (event: any) => {
         if (!isCurrent() || finished) return;
-        if (event.error === "language-not-supported" && !isFallback) {
+        if (event.error === "language-not-supported" && nextLocale) {
           finished = true;
-          setNotice(
-            `Your browser can't recognise ${lang.name} directly, so we're listening for its sounds and matching ${lang.name} product names.`
-          );
-          startBrowserRecognition(lang.speechFallback, true);
+          startBrowserRecognition(nextLocale, null);
           return;
         }
         if (event.error === "no-speech" && speechRef.current) return finish();
@@ -301,7 +298,11 @@ export const VoiceSearchModal: React.FC<VoiceSearchModalProps> = ({ isOpen, onCl
       recognition.onend = () => {
         if (!isCurrent() || finished) return;
         if (speechRef.current) finish();
-        else setPhase((p) => (p === "listening" ? "idle" : p));
+        else {
+          finished = true;
+          setPhase("idle");
+          setError("We didn't hear anything. Tap the microphone and say the product name clearly.");
+        }
       };
       try {
         recognition.start();
@@ -310,7 +311,7 @@ export const VoiceSearchModal: React.FC<VoiceSearchModalProps> = ({ isOpen, onCl
         setError("Couldn't start the microphone. Tap to try again.");
       }
     },
-    [lang.name, lang.speechFallback, processSpeech]
+    [processSpeech]
   );
 
   const startListening = useCallback(async () => {
@@ -323,16 +324,28 @@ export const VoiceSearchModal: React.FC<VoiceSearchModalProps> = ({ isOpen, onCl
     speechRef.current = "";
     alternativesRef.current = "";
 
-    if (aiEngine && typeof MediaRecorder !== "undefined") {
+    // Use an AI that understands Ugandan languages only if it's really available right now
+    const engine: "sunbird" | "gemini" | null =
+      lang.sunbird && getSavedSunbirdKey() ? "sunbird" : (await checkAiAvailable()) ? "gemini" : null;
+    setAiEngine(engine);
+    if (engine && typeof MediaRecorder !== "undefined") {
       try {
-        await startAiRecording(aiEngine);
+        await startAiRecording(engine);
         return;
       } catch {
-        setNotice("Couldn't record audio for the AI — using your browser's speech engine instead.");
+        setAiEngine(null);
       }
     }
-    startBrowserRecognition(lang.speech, false);
-  }, [aiEngine, lang.speech, startBrowserRecognition, startAiRecording, stopEverything]);
+
+    // Browser speech engine: phones understand English and Swahili. For other Ugandan languages we
+    // listen with the closest-sounding engine and match the words against local product names.
+    const locale = lang.code === "en" ? "en-US" : lang.code === "sw" ? "sw-KE" : lang.speechFallback;
+    const backup = locale === "en-US" ? null : "en-US";
+    if (lang.code !== "en" && lang.code !== "sw") {
+      setNotice(`Phones can't recognise ${lang.name} directly yet, so we listen for its sounds and match ${lang.name} product names.`);
+    }
+    startBrowserRecognition(locale, backup);
+  }, [lang.code, lang.name, lang.sunbird, lang.speechFallback, startBrowserRecognition, startAiRecording, stopEverything]);
 
   const finishNow = () => {
     if (recorderRef.current && recorderRef.current.state !== "inactive") {
@@ -358,7 +371,8 @@ export const VoiceSearchModal: React.FC<VoiceSearchModalProps> = ({ isOpen, onCl
       clearTimeout(t);
       stopEverything();
     };
-  }, [isOpen, langCode]);
+    // Only restart when the screen opens or the language changes
+  }, [isOpen, langCode]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const examples = useMemo(() => EXAMPLES[lang.code] || EXAMPLES.lg, [lang.code]);
 

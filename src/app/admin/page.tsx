@@ -29,11 +29,15 @@ import { Footer } from "@/components/layout/Footer";
 import { BottomNavigation } from "@/components/layout/BottomNavigation";
 import { ProductManager } from "@/components/admin/ProductManager";
 import { SiteContentManager } from "@/components/admin/SiteContentManager";
+import { OrdersManager } from "@/components/admin/OrdersManager";
+import { RidersManager } from "@/components/admin/RidersManager";
+import { PaymentSettingsManager } from "@/components/admin/PaymentSettingsManager";
+import { CustomersManager } from "@/components/admin/CustomersManager";
 import { useProducts } from "@/context/ProductsContext";
 
 export default function AdminDashboardPage() {
   const { isAdmin, loading: authLoading, user } = useAuth();
-  const [activeTab, setActiveTab] = useState<"overview" | "products" | "images" | "settings" | "audit">("products");
+  const [activeTab, setActiveTab] = useState<"orders" | "riders" | "payments" | "customers" | "overview" | "products" | "images" | "settings" | "audit">("orders");
 
   const { products: productsList } = useProducts();
   const ordersList = mockDb.getOrders();
@@ -200,6 +204,10 @@ export default function AdminDashboardPage() {
         {/* Navigation Tabs */}
         <div className="flex items-center gap-2 border-b border-gray-200 mb-6 bg-white px-4 rounded-xl overflow-x-auto no-scrollbar shadow-2xs">
           {[
+            { id: "orders", label: "Orders" },
+            { id: "riders", label: "Boda Riders" },
+            { id: "payments", label: "Payment Details" },
+            { id: "customers", label: "Customers" },
             { id: "products", label: `Manage Products (${productsList.length})` },
             { id: "images", label: "Carousel & Images" },
             { id: "overview", label: "Overview & Orders" },
@@ -283,6 +291,10 @@ export default function AdminDashboardPage() {
 
         {/* Tab 2: Seller Verification & Applications */}
         {/* Products: full create / edit / delete */}
+        {activeTab === "orders" && <OrdersManager />}
+        {activeTab === "riders" && <RidersManager />}
+        {activeTab === "payments" && <PaymentSettingsManager />}
+        {activeTab === "customers" && <CustomersManager />}
         {activeTab === "products" && <ProductManager />}
 
         {/* Carousel, category / subcategory pictures, support photo */}

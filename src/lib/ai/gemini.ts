@@ -3,19 +3,64 @@
 
 import { createClient, isSupabaseConfigured } from "@/lib/supabase/client";
 
-let unavailable = false; // set when the function isn't deployed / key missing, to stop retrying
+// Is the "ai" Edge Function deployed (with its Gemini key)? Checked once per visit, so features
+// only use the AI when it really works — otherwise they go straight to the free fallbacks.
+type AiStatus = "unknown" | "available" | "unavailable";
+const STATUS_KEY = "ugm_ai_status";
+let status: AiStatus = "unknown";
+let probe: Promise<boolean> | null = null;
+
+function remember(next: AiStatus) {
+  status = next;
+  try {
+    sessionStorage.setItem(STATUS_KEY, next);
+  } catch {
+    // ignore
+  }
+}
 
 export function hasGemini(): boolean {
-  return isSupabaseConfigured && !unavailable;
+  return isSupabaseConfigured && status === "available";
+}
+
+export function checkAiAvailable(): Promise<boolean> {
+  if (!isSupabaseConfigured) return Promise.resolve(false);
+  if (status !== "unknown") return Promise.resolve(status === "available");
+  try {
+    const saved = sessionStorage.getItem(STATUS_KEY);
+    if (saved === "available" || saved === "unavailable") {
+      status = saved;
+      return Promise.resolve(saved === "available");
+    }
+  } catch {
+    // ignore
+  }
+  if (!probe) {
+    probe = (async () => {
+      const ping = createClient()
+        .functions.invoke("ai", { body: { task: "ping" } })
+        .then(({ error }) => {
+          if (!error) return true;
+          // 400 = the function answered (just doesn't know "ping") → it is deployed and has its key
+          return (error as { context?: { status?: number } }).context?.status === 400;
+        })
+        .catch(() => false);
+      const timeout = new Promise<boolean>((resolve) => setTimeout(() => resolve(false), 4000));
+      const ok = await Promise.race([ping, timeout]);
+      remember(ok ? "available" : "unavailable");
+      return ok;
+    })();
+  }
+  return probe;
 }
 
 async function invokeAi<T>(task: string, payload: Record<string, unknown>): Promise<T | null> {
-  if (!hasGemini()) return null;
+  if (!(await checkAiAvailable())) return null;
   try {
     const { data, error } = await createClient().functions.invoke("ai", { body: { task, ...payload } });
     if (error) {
-      const status = (error as { context?: { status?: number } }).context?.status;
-      if (status === 404 || status === 500) unavailable = true;
+      const code = (error as { context?: { status?: number } }).context?.status;
+      if (code === 404 || code === 500) remember("unavailable");
       return null;
     }
     return ((data as { result?: T })?.result ?? null) as T | null;

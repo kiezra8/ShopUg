@@ -109,7 +109,17 @@ export const AuthForm: React.FC<AuthFormProps> = ({ onSuccess, reason }) => {
         )}
         <label className="block text-xs">
           <span className="block font-medium text-gray-700 mb-1">Email *</span>
-          <input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} className={input} autoComplete="email" />
+          <input
+            type={mode === "signin" ? "text" : "email"}
+            inputMode="email"
+            autoCapitalize="none"
+            required
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            className={input}
+            autoComplete={mode === "signin" ? "username" : "email"}
+            placeholder={mode === "signin" ? "Email (riders: your rider login)" : undefined}
+          />
         </label>
         <label className="block text-xs">
           <span className="block font-medium text-gray-700 mb-1">Password *</span>

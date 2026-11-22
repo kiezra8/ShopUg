@@ -1,7 +1,6 @@
 "use client";
 
 import React, { useState } from "react";
-import Image from "next/image";
 import { SafeImage } from "@/components/ui/SafeImage";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -15,7 +14,8 @@ import {
   Truck, 
   Check, 
   X,
-  MessageCircle
+  MessageCircle,
+  Loader2
 } from "lucide-react";
 import { useCart } from "@/context/CartContext";
 import { formatUGX } from "@/lib/utils/formatters";
@@ -24,6 +24,9 @@ import { Header } from "@/components/layout/Header";
 import { Footer } from "@/components/layout/Footer";
 import { BottomNavigation } from "@/components/layout/BottomNavigation";
 import { productHref } from "@/lib/utils/links";
+import { useAuth } from "@/context/AuthContext";
+import { getDeliveryLocation, placeOrder } from "@/lib/data/orderService";
+import { trackEvent } from "@/lib/personalization";
 
 export default function CartPage() {
   const router = useRouter();
@@ -64,25 +67,29 @@ export default function CartPage() {
     }
   };
 
-  const handleOrderViaChat = () => {
-    if (cart.length === 0) return;
+  const { user } = useAuth();
+  const [ordering, setOrdering] = useState(false);
+  const [orderError, setOrderError] = useState<string | null>(null);
 
-    let orderSummary = `🛒 *UG Made NEW ORDER REQUEST*\n`;
-    orderSummary += `------------------------------------\n`;
-    cart.forEach((item, index) => {
-      orderSummary += `${index + 1}. ${item.quantity}x ${item.product.name}${item.purchase_type === "wholesale" ? " (Wholesale)" : " (Retail)"} - ${formatUGX(item.total_price_ugx)}\n`;
-    });
-    orderSummary += `------------------------------------\n`;
-    orderSummary += `*Subtotal:* ${formatUGX(subtotal)}\n`;
-    if (discount > 0) {
-      orderSummary += `*Discount:* -${formatUGX(discount)}\n`;
+  // One button: create the order, then go to the chat where the payment instructions arrive automatically
+  const handleOrder = async () => {
+    if (cart.length === 0 || ordering) return;
+    if (!user) {
+      router.push(`/signin?reason=chat&next=${encodeURIComponent("/cart")}`);
+      return;
     }
-    orderSummary += `*Total Payable:* ${formatUGX(totalPayable)}\n`;
-    orderSummary += `*Payment:* MTN / Airtel Mobile Money\n`;
-    orderSummary += `Please confirm my order and arrange delivery! 🇺🇬`;
-
-    const encoded = encodeURIComponent(orderSummary);
-    router.push(`/chat?order=${encoded}`);
+    setOrdering(true);
+    setOrderError(null);
+    try {
+      const location = await getDeliveryLocation(); // optional — helps the boda rider find you
+      await placeOrder(cart, location, couponCode);
+      trackEvent({ type: "order" });
+      clearCart();
+      router.push("/chat");
+    } catch (e) {
+      setOrderError(e instanceof Error ? e.message : "Couldn't place your order. Please try again.");
+      setOrdering(false);
+    }
   };
 
   return (
@@ -339,23 +346,19 @@ export default function CartPage() {
                   </span>
                 </div>
 
-                {/* Order via Chat CTA */}
+                {/* The only way to order: straight to the chat */}
                 <div className="space-y-2">
                   <button
-                    onClick={handleOrderViaChat}
-                    className="w-full py-3.5 bg-[#075E54] hover:bg-[#008069] text-white font-black text-sm rounded-xl shadow-lg transition-all flex items-center justify-center gap-2 active:scale-98"
+                    onClick={handleOrder}
+                    disabled={ordering}
+                    className="w-full py-3.5 bg-[#075E54] hover:bg-[#008069] disabled:opacity-70 text-white font-black text-sm rounded-xl shadow-lg transition-all flex items-center justify-center gap-2 active:scale-98"
                   >
-                    <MessageCircle size={18} className="fill-white/20" />
-                    <span>Order via Chat Now</span>
-                    <ArrowRight size={17} />
+                    {ordering ? <Loader2 size={18} className="animate-spin" /> : <MessageCircle size={18} className="fill-white/20" />}
+                    <span>{ordering ? "Placing your order…" : "Order Now"}</span>
+                    {!ordering && <ArrowRight size={17} />}
                   </button>
-
-                  <button
-                    onClick={() => router.push("/checkout")}
-                    className="w-full py-2.5 bg-gray-100 hover:bg-gray-200 text-gray-800 font-bold text-xs rounded-xl transition flex items-center justify-center gap-1.5"
-                  >
-                    <span>Or Standard Web Checkout</span>
-                  </button>
+                  {orderError && <p className="text-xs text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2">{orderError}</p>}
+                  <p className="text-[11px] text-gray-500 text-center">You&apos;ll get payment details in the chat right away.</p>
                 </div>
 
                 <div className="mt-4 pt-3 border-t border-gray-100 flex items-center justify-center gap-1.5 text-[11px] text-gray-500 text-center">

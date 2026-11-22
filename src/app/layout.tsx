@@ -10,6 +10,8 @@ import { SiteContentProvider } from "@/context/SiteContentContext";
 import { AppSplash } from "@/components/layout/AppSplash";
 import { MessageNotifier } from "@/components/layout/MessageNotifier";
 import { ChatUnreadProvider } from "@/context/ChatUnreadContext";
+import { BottomPrompts } from "@/components/layout/BottomPrompts";
+import { ServiceWorkerRegister } from "@/components/layout/ServiceWorkerRegister";
 
 const inter = Inter({
   subsets: ["latin"],
@@ -29,6 +31,8 @@ export const viewport: Viewport = {
 export const metadata: Metadata = {
   metadataBase: new URL("https://miu.ug"),
   applicationName: "UG Made",
+  // Installable app (iPhone home screen)
+  appleWebApp: { capable: true, title: "UG Made", statusBarStyle: "default" },
   referrer: "no-referrer",
   title: "UG Made — Made In Uganda | Everything Ugandan, In One Marketplace",
   description:
@@ -79,6 +83,8 @@ export default function RootLayout({
                     <ChatUnreadProvider>
                       <AppSplash />
                       <MessageNotifier />
+                      <BottomPrompts />
+                      <ServiceWorkerRegister />
                       {children}
                     </ChatUnreadProvider>
                   </CartProvider>

@@ -12,6 +12,7 @@ import { BottomNavigation } from "@/components/layout/BottomNavigation";
 import { translateWithFreeAI, isNonEnglishLocalLanguage } from "@/lib/utils/aiSearchAssistant";
 import { VoiceSearchModal } from "@/components/layout/VoiceSearchModal";
 import { searchProducts } from "@/lib/utils/localSearch";
+import { trackEvent } from "@/lib/personalization";
 import { geminiMatchProducts, hasGemini } from "@/lib/ai/gemini";
 
 function SearchContent() {
@@ -34,6 +35,7 @@ function SearchContent() {
   useEffect(() => {
     setQuery(initialQuery);
     setActiveOrig(origParam);
+    if (initialQuery.trim()) trackEvent({ type: "search", query: origParam || initialQuery });
   }, [initialQuery, origParam]);
 
   // Handle manual input edit

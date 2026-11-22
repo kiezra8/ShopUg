@@ -66,6 +66,10 @@ const str = (v: unknown, max = MAX_TEXT) => (typeof v === "string" ? v.slice(0, 
 
 async function handle(task: string, body: Record<string, unknown>): Promise<unknown> {
   switch (task) {
+    // Health check used by the website to know the AI is available
+    case "ping":
+      return { ok: true };
+
     // Spoken product search → transcript + English keywords
     case "transcribe": {
       const audio = str(body.audio, MAX_AUDIO_BASE64);

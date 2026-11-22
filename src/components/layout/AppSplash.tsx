@@ -7,13 +7,18 @@
 
 import React, { useEffect, useState } from "react";
 import Image from "next/image";
+import { usePathname } from "next/navigation";
 import { useProducts } from "@/context/ProductsContext";
 import { useSiteContent } from "@/context/SiteContentContext";
 import { lockPageScroll } from "@/lib/utils/scrollLock";
 
 const MAX_WAIT_MS = 6000; // never keep people waiting longer than this
 
+// Screens that don't show products/carousel open straight away (chat, admin, rider, tracking, account…)
+const NO_SPLASH = /^\/(chat|admin|rider|track|signin|settings|account)/;
+
 export function AppSplash() {
+  const skip = NO_SPLASH.test(usePathname() || "");
   const { loading: productsLoading } = useProducts();
   const { loading: siteLoading, heroSlides } = useSiteContent();
   const [heroReady, setHeroReady] = useState(false);
@@ -42,7 +47,7 @@ export function AppSplash() {
     if (img.complete) done();
   }, [siteLoading, firstHero]);
 
-  const ready = (!productsLoading && !siteLoading && heroReady) || timedOut;
+  const ready = skip || (!productsLoading && !siteLoading && heroReady) || timedOut;
 
   // Start fading once ready…
   useEffect(() => {
@@ -65,7 +70,7 @@ export function AppSplash() {
     return lockPageScroll();
   }, [covering]);
 
-  if (phase === "gone") return null;
+  if (phase === "gone" || skip) return null;
 
   return (
     <div

@@ -21,7 +21,7 @@ function SignInContent() {
   const { user, loading } = useAuth();
 
   useEffect(() => {
-    if (!loading && user) router.replace(next);
+    if (!loading && user) router.replace(user.role === "rider" ? "/rider" : next);
   }, [loading, user, next, router]);
 
   return (
