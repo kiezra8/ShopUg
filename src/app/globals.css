@@ -68,3 +68,14 @@ video {
   0% { transform: translateX(-100%); }
   100% { transform: translateX(200%); }
 }
+
+/* iPhone / iPad: Safari zooms in on any text box with text smaller than 16px (and the page then
+   becomes wider than the screen). 16px text in form fields stops the zoom. Only iOS supports
+   -webkit-touch-callout, so Android and computers are unaffected. */
+@supports (-webkit-touch-callout: none) {
+  input,
+  textarea,
+  select {
+    font-size: 16px !important;
+  }
+}
