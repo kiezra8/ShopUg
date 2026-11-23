@@ -121,7 +121,15 @@ export async function markConversationRead(conversationUserId: string, fromRole:
 }
 
 export async function uploadVoiceNote(conversationUserId: string, audio: Blob): Promise<string> {
-  const ext = audio.type.includes("mp4") ? "m4a" : audio.type.includes("aac") ? "aac" : audio.type.includes("ogg") ? "ogg" : "webm";
+  const ext = audio.type.includes("wav")
+    ? "wav"
+    : audio.type.includes("mp4")
+    ? "m4a"
+    : audio.type.includes("aac")
+    ? "aac"
+    : audio.type.includes("ogg")
+    ? "ogg"
+    : "webm";
   const path = `${conversationUserId}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
   const { error } = await createClient()
     .storage.from("chat-media")

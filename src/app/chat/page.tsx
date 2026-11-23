@@ -28,6 +28,7 @@ import {
 } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { ChatScreen } from "@/components/chat/ChatScreen";
+import { createWavBackup } from "@/lib/chat/wavBackup";
 import {
   ChatMessage,
   ChatRole,
@@ -128,12 +129,12 @@ function ChatThread({ conversationUserId, viewerRole, title, subtitle, onBack, o
   const listRef = useRef<HTMLDivElement>(null);
   const recordingTimerRef = useRef<NodeJS.Timeout | null>(null);
   const callTimerRef = useRef<NodeJS.Timeout | null>(null);
-  const recorderRef = useRef<MediaRecorder | null>(null);
-  // Each recording keeps its own audio and its own "cancelled" flag (see startRecording)
-  const discardRef = useRef<{ discard: boolean } | null>(null);
+  // The recording in progress (each recording keeps its own audio — see startRecording)
+  const activeRecordingRef = useRef<{ stop: (discard: boolean) => void } | null>(null);
   // True while the microphone is starting — extra taps are ignored so a second recording
   // can't start on top of the first one
   const startingRef = useRef(false);
+  const [startingMic, setStartingMic] = useState(false);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const orderSentRef = useRef(false);
   // Latest reply target, read when a voice note finishes recording
@@ -262,77 +263,120 @@ function ChatThread({ conversationUserId, viewerRole, title, subtitle, onBack, o
   // Voice Note Recording (real microphone audio, stored in Supabase Storage)
   const startRecording = async () => {
     // Ignore extra taps while the microphone is starting or already recording
-    if (startingRef.current || (recorderRef.current && recorderRef.current.state !== "inactive")) return;
+    if (startingRef.current || activeRecordingRef.current) return;
     setSendError(null);
-    if (typeof window === "undefined" || !navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") {
+    if (typeof window === "undefined" || !navigator.mediaDevices?.getUserMedia) {
       setSendError("This browser can't record voice notes. Open UG Made in Chrome or Safari, or type your message.");
       return;
     }
 
     startingRef.current = true;
+    setStartingMic(true);
+    // Backup recorder must be created right here in the tap (iPhones only allow audio to start from a tap)
+    const backup = createWavBackup();
+    const resetStart = () => {
+      startingRef.current = false;
+      setStartingMic(false);
+    };
+
+    // Ask for the microphone — but never wait forever (iPhones sometimes don't answer)
     let stream: MediaStream;
     try {
-      stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+      const request = navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+      stream = await Promise.race([
+        request,
+        new Promise<never>((_, reject) =>
+          setTimeout(() => {
+            request.then((late) => late.getTracks().forEach((t) => t.stop())).catch(() => {});
+            reject(Object.assign(new Error("timeout"), { name: "TimeoutError" }));
+          }, 15000)
+        ),
+      ]);
     } catch (err) {
-      startingRef.current = false;
-      const name = (err as { name?: string })?.name;
-      setSendError(
+      resetStart();
+      backup?.cancel();
+      const name = (err as { name?: string })?.name || "Error";
+      const reason =
         name === "NotAllowedError" || name === "SecurityError"
-          ? "Microphone access is blocked. Allow the microphone for this site (tap the lock icon in the address bar), then try again."
+          ? "Microphone access is blocked. Allow the microphone for this site (iPhone: Settings > Safari > Microphone > Allow; Android: tap the lock icon in the address bar), then try again."
           : name === "NotFoundError"
           ? "No microphone was found on this device."
           : name === "NotReadableError"
-          ? "Your microphone is being used by another app. Close it and try again."
-          : "Couldn't start the microphone. Please try again."
-      );
+          ? "Your microphone is being used by another app or call. Close it and try again."
+          : name === "TimeoutError"
+          ? "The microphone didn't start. Close other apps using the microphone, reload this page, and try again."
+          : "Couldn't start the microphone. Please try again.";
+      setSendError(reason + " (code: " + name + ")");
       return;
     }
+    backup?.attach(stream);
 
-    // Choose a recording format this phone really supports (Android/Chrome: webm, iPhone: mp4)
-    const preferred = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4", "audio/ogg;codecs=opus", "audio/aac"];
-    const mimeType = preferred.find((t) => {
-      try {
-        return MediaRecorder.isTypeSupported(t);
-      } catch {
-        return false;
-      }
-    });
-
-    let recorder: MediaRecorder;
-    try {
-      recorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
-    } catch {
-      startingRef.current = false;
-      stream.getTracks().forEach((t) => t.stop());
-      setSendError("This browser can't record voice notes. Open UG Made in Chrome or Safari, or type your message.");
-      return;
-    }
-
-    // This recording's own audio pieces and cancel flag — nothing else can empty them.
-    // (Before, all recordings shared one list, so a second start wiped the first recording's
-    // audio and only its tiny 5-byte ending was uploaded.)
+    // Main recorder (small files). Choose a format this phone supports.
     const chunks: Blob[] = [];
-    const control = { discard: false };
-    recorderRef.current = recorder;
-    discardRef.current = control;
-
-    recorder.ondataavailable = (ev) => {
-      if (ev.data && ev.data.size > 0) chunks.push(ev.data);
-    };
-    recorder.onerror = () => {
-      control.discard = true;
-      setSendError("Recording stopped unexpectedly. Please try again.");
-    };
-    recorder.onstop = async () => {
+    let recorder: MediaRecorder | null = null;
+    let mimeType: string | undefined;
+    if (typeof MediaRecorder !== "undefined") {
+      mimeType = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4", "audio/ogg;codecs=opus", "audio/aac"].find((t) => {
+        try {
+          return MediaRecorder.isTypeSupported(t);
+        } catch {
+          return false;
+        }
+      });
+      try {
+        recorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
+        recorder.ondataavailable = (ev) => {
+          if (ev.data && ev.data.size > 0) chunks.push(ev.data);
+        };
+        // Collect the recording in 1-second pieces so nothing is lost when it stops
+        recorder.start(1000);
+      } catch {
+        recorder = null; // the backup recorder still captures the voice note
+      }
+    }
+    if (!recorder && !backup) {
       stream.getTracks().forEach((t) => t.stop());
-      const seconds = recordingSecondsRef.current;
-      if (control.discard) return;
+      resetStart();
+      setSendError("This browser can't record voice notes. Open UG Made in Chrome or Safari, or type your message. (code: NoRecorder)");
+      return;
+    }
 
-      const type = (recorder.mimeType || mimeType || "audio/webm").split(";")[0];
-      const blob = new Blob(chunks, { type });
-      // A real voice note is several kilobytes; anything tiny has no sound in it — don't send it
-      if (blob.size < 1500) {
-        setSendError("The voice note didn't record properly. Hold the microphone a little longer and try again.");
+    let finished = false;
+    const finalize = async (discard: boolean) => {
+      if (finished) return;
+      finished = true;
+      activeRecordingRef.current = null;
+      const seconds = recordingSecondsRef.current;
+
+      // Stop the main recorder and wait for its last piece of audio
+      const rec = recorder;
+      if (rec && rec.state !== "inactive") {
+        await new Promise<void>((resolve) => {
+          rec.addEventListener("stop", () => resolve(), { once: true });
+          try {
+            rec.stop();
+          } catch {
+            resolve();
+          }
+          setTimeout(resolve, 3000);
+        });
+      }
+      stream.getTracks().forEach((t) => t.stop());
+      if (discard) {
+        backup?.cancel();
+        return;
+      }
+
+      // Use the main recording if it has real audio, otherwise the backup recording
+      let blob: Blob | null = null;
+      if (chunks.length) {
+        const main = new Blob(chunks, { type: (rec?.mimeType || mimeType || "audio/webm").split(";")[0] });
+        if (main.size >= 1500) blob = main;
+      }
+      if (blob) backup?.cancel();
+      else blob = backup?.finish() ?? null;
+      if (!blob) {
+        setSendError("The voice note didn't pick up any sound. Check the microphone isn't covered and try again. (code: EmptyRecording)");
         return;
       }
 
@@ -343,26 +387,24 @@ function ChatThread({ conversationUserId, viewerRole, title, subtitle, onBack, o
           path = await uploadVoiceNote(conversationUserId, blob);
         } catch (err) {
           const msg = (err as { message?: string })?.message || "";
-          throw new Error(
-            /row-level security|unauthorized|not authorized/i.test(msg)
-              ? "Your session expired — please sign in again to send voice notes."
-              : /bucket/i.test(msg)
-              ? "Voice notes aren't set up on the server yet."
-              : "Couldn't upload the voice note. Check your internet connection and try again."
-          );
+          const why = /row-level security|unauthorized|not authorized/i.test(msg)
+            ? "Your session expired — please sign in again to send voice notes."
+            : /bucket/i.test(msg)
+            ? "Voice notes aren't set up on the server yet."
+            : "Couldn't upload the voice note. Check your internet connection and try again.";
+          throw new Error(why + " (code: Upload)");
         }
         const ok = await send({ audioPath: path, audioDuration: Math.max(seconds, 1), replyToId: replyToRef.current?.id });
-        if (!ok) throw new Error("Voice note not sent. Check your connection and try again.");
+        if (!ok) throw new Error("Voice note not sent. Check your connection and try again. (code: Send)");
       } catch (err) {
         setSendError(err instanceof Error ? err.message : "Voice note not sent. Please try again.");
       } finally {
         setSending(false);
       }
     };
+    activeRecordingRef.current = { stop: (discard) => void finalize(discard) };
 
-    // Collect the recording in 1-second pieces so nothing is lost when it stops
-    recorder.start(1000);
-    startingRef.current = false;
+    resetStart();
     setIsRecording(true);
     setRecordingSeconds(0);
     recordingSecondsRef.current = 0;
@@ -373,11 +415,9 @@ function ChatThread({ conversationUserId, viewerRole, title, subtitle, onBack, o
   };
 
   const stopRecorder = (discard: boolean) => {
-    if (discardRef.current) discardRef.current.discard = discard;
     setIsRecording(false);
     if (recordingTimerRef.current) clearInterval(recordingTimerRef.current);
-    if (recorderRef.current && recorderRef.current.state !== "inactive") recorderRef.current.stop();
-    recorderRef.current = null;
+    activeRecordingRef.current?.stop(discard);
     setRecordingSeconds(0);
   };
 
@@ -418,8 +458,7 @@ function ChatThread({ conversationUserId, viewerRole, title, subtitle, onBack, o
       if (recordingTimerRef.current) clearInterval(recordingTimerRef.current);
       if (callTimerRef.current) clearInterval(callTimerRef.current);
       // Leaving the chat while recording: throw the recording away and switch the microphone off
-      if (discardRef.current) discardRef.current.discard = true;
-      if (recorderRef.current && recorderRef.current.state !== "inactive") recorderRef.current.stop();
+      activeRecordingRef.current?.stop(true);
     },
     []
   );
@@ -821,11 +860,12 @@ function ChatThread({ conversationUserId, viewerRole, title, subtitle, onBack, o
                 <button
                   type="button"
                   onClick={startRecording}
-                  disabled={sending}
+                  disabled={sending || startingMic}
                   className="w-10 h-10 rounded-full bg-[#00a884] hover:bg-[#075E54] disabled:opacity-60 text-white flex items-center justify-center transition shadow-sm shrink-0 active:scale-95 group"
-                  title="Tap to record voice note"
+                  title={startingMic ? "Starting microphone…" : "Tap to record voice note"}
+                  aria-label={startingMic ? "Starting microphone" : "Record voice note"}
                 >
-                  {sending ? <Loader2 size={18} className="animate-spin" /> : <Mic size={19} className="group-hover:scale-110 transition-transform" />}
+                  {sending || startingMic ? <Loader2 size={18} className="animate-spin" /> : <Mic size={19} className="group-hover:scale-110 transition-transform" />}
                 </button>
               )}
             </form>

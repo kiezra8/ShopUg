@@ -12,6 +12,7 @@ import { MessageNotifier } from "@/components/layout/MessageNotifier";
 import { ChatUnreadProvider } from "@/context/ChatUnreadContext";
 import { BottomPrompts } from "@/components/layout/BottomPrompts";
 import { ServiceWorkerRegister } from "@/components/layout/ServiceWorkerRegister";
+import { IOSViewportFix } from "@/components/layout/IOSViewportFix";
 
 const inter = Inter({
   subsets: ["latin"],
@@ -85,6 +86,7 @@ export default function RootLayout({
                       <MessageNotifier />
                       <BottomPrompts />
                       <ServiceWorkerRegister />
+                      <IOSViewportFix />
                       {children}
                     </ChatUnreadProvider>
                   </CartProvider>
