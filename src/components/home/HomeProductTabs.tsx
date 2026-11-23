@@ -23,13 +23,15 @@ export const HomeProductTabs: React.FC<HomeProductTabsProps> = ({ products }) =>
     return () => window.removeEventListener(PREFS_CHANGED_EVENT, read);
   }, [products]);
 
-  const recommended = useMemo(() => (prefs ? recommendProducts(products, prefs, 4) : []), [products, prefs]);
-
-  // Filtered sets — trending puts products matching the customer's taste first
+  // Trending tab: trending products (those matching the customer's taste first), followed by the
+  // customer's other recommended products — one list, no separate section
   const allTrending = useMemo(() => {
     const list = products.filter((p) => p.is_trending || p.sales_count > 100);
     if (!prefs || prefs.eventCount === 0) return list;
-    return [...list].sort((a, b) => preferenceScore(b, prefs) - preferenceScore(a, prefs) || b.sales_count - a.sales_count);
+    const trending = [...list].sort((a, b) => preferenceScore(b, prefs) - preferenceScore(a, prefs) || b.sales_count - a.sales_count);
+    const inTrending = new Set(trending.map((p) => p.id));
+    const recommended = recommendProducts(products, prefs, 8).filter((p) => !inTrending.has(p.id));
+    return [...trending, ...recommended];
   }, [products, prefs]);
   const allDiscounts = useMemo(
     () => products.filter((p) => p.is_flash_sale || (p.discount_percentage && p.discount_percentage > 0)),
@@ -53,18 +55,6 @@ export const HomeProductTabs: React.FC<HomeProductTabsProps> = ({ products }) =>
 
   return (
     <section className="my-6">
-      {/* ── Recommended for this customer ── */}
-      {recommended.length >= 2 && (
-        <div className="mb-6">
-          <h2 className="text-sm sm:text-base font-black text-gray-900 uppercase tracking-tight mb-3 px-1">Recommended for you</h2>
-          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2.5 sm:gap-3.5">
-            {recommended.map((product) => (
-              <ProductCard key={product.id} product={product} />
-            ))}
-          </div>
-        </div>
-      )}
-
       {/* ── Section Tabs Switcher (Clean labels without numbers) ── */}
       <div className="flex items-center gap-1 sm:gap-2 border-b border-gray-200 mb-5 overflow-x-auto no-scrollbar pb-1">
         <button

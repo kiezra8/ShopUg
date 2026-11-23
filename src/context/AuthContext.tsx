@@ -9,6 +9,7 @@ import React, { createContext, useCallback, useContext, useEffect, useState } fr
 import type { User } from "@supabase/supabase-js";
 import { UserProfile, UserRole } from "@/types/marketplace";
 import { createClient } from "@/lib/supabase/client";
+import { SUPABASE_ANON_KEY, SUPABASE_URL } from "@/lib/supabase/config";
 
 interface SignUpInput {
   email: string;
@@ -35,6 +36,8 @@ interface AuthContextType {
   loading: boolean;
   signIn: (email: string, password: string) => Promise<AuthResult>;
   signUp: (input: SignUpInput) => Promise<AuthResult>;
+  /** Sends the person to Google; they come back signed in to `redirectTo` (default: Account) */
+  signInWithGoogle: (redirectTo?: string) => Promise<AuthResult>;
   updateProfile: (patch: Partial<Pick<UserProfile, "full_name" | "phone" | "payment_method" | "payment_phone">>) => Promise<AuthResult>;
 }
 
@@ -195,6 +198,26 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return { error: null };
   };
 
+  const signInWithGoogle = async (redirectTo?: string): Promise<AuthResult> => {
+    // Check Google sign-in is switched on in Supabase first — otherwise the person would land on an error page
+    try {
+      const res = await fetch(`${SUPABASE_URL}/auth/v1/settings`, { headers: { apikey: SUPABASE_ANON_KEY } });
+      const settings = await res.json();
+      if (!settings?.external?.google) {
+        return { error: "Google sign-in isn't switched on yet. Please use your email for now." };
+      }
+    } catch {
+      return { error: "Can't reach the server. Check your internet connection." };
+    }
+    const back = redirectTo && redirectTo.startsWith("/") && !redirectTo.startsWith("//") ? redirectTo : "/settings";
+    const { error } = await supabase.auth.signInWithOAuth({
+      provider: "google",
+      options: { redirectTo: `${window.location.origin}${back}`, queryParams: { prompt: "select_account" } },
+    });
+    if (error) return { error: friendlyError(error.message) };
+    return { error: null };
+  };
+
   const signUp = async ({ email, password, full_name, phone }: SignUpInput): Promise<AuthResult> => {
     const { data, error } = await supabase.auth.signUp({
       email: email.trim(),
@@ -252,6 +275,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         loading,
         signIn,
         signUp,
+        signInWithGoogle,
         updateProfile,
       }}
     >

@@ -29,7 +29,7 @@ function SignInContent() {
       <Header />
       <main className="flex-1 w-full max-w-md mx-auto px-4 py-8 pb-24">
         <h1 className="text-xl font-black text-gray-900 mb-4">Sign in to UG Made</h1>
-        <AuthForm reason={reason} onSuccess={() => router.replace(next)} />
+        <AuthForm reason={reason} redirectTo={next} onSuccess={() => router.replace(next)} />
       </main>
       <Footer />
       <BottomNavigation />
