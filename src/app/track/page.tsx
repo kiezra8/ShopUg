@@ -1,12 +1,14 @@
 "use client";
 
-// UG Made — Track an order live: status, rider details and the rider's position on a map.
+// ShopUg — Track an order live: status, rider details and the rider's position on a map.
+// Customer: while the order is on its way, their phone's live GPS is shared so the rider can find them.
+// Admin: opens the same page from Orders to follow the rider, and can chat with the rider or customer.
 
-import React, { Suspense, useEffect, useMemo, useState } from "react";
+import React, { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { ArrowLeft, Phone, MessageCircle, Loader2, CheckCircle2, Circle } from "lucide-react";
+import { ArrowLeft, Phone, MessageCircle, Loader2, CheckCircle2, Circle, LocateFixed } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { formatUGX } from "@/lib/utils/formatters";
 import {
@@ -16,6 +18,7 @@ import {
   fetchContact,
   fetchOrder,
   fetchRiderLocation,
+  shareCustomerLocation,
   subscribeToOrders,
   subscribeToRiderLocation,
 } from "@/lib/data/orderService";
@@ -34,6 +37,8 @@ const STEPS: { key: DbOrder["status"]; label: string }[] = [
   { key: "delivered", label: "Delivered" },
 ];
 
+const CUSTOMER_SEND_MS = 8000; // live GPS: send the customer's position at most every 8 seconds
+
 function minutesAgo(iso: string): string {
   const m = Math.round((Date.now() - new Date(iso).getTime()) / 60000);
   return m <= 0 ? "just now" : m === 1 ? "1 minute ago" : `${m} minutes ago`;
@@ -42,7 +47,7 @@ function minutesAgo(iso: string): string {
 function TrackContent() {
   const router = useRouter();
   const orderId = useSearchParams().get("order") || "";
-  const { user, loading: authLoading } = useAuth();
+  const { user, loading: authLoading, isAdmin } = useAuth();
   const [order, setOrder] = useState<DbOrder | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -89,6 +94,68 @@ function TrackContent() {
     return subscribeToRiderLocation(riderId, setLocation);
   }, [riderId, tracking]);
 
+  // Customer's live GPS while the order is on its way (the rider sees it on their map)
+  const isOwner = Boolean(order && user && order.customer_id === user.id);
+  const onTheWay = Boolean(order && ["assigned", "picked_up"].includes(order.status));
+  const [myPos, setMyPos] = useState<{ lat: number; lng: number } | null>(null);
+  const [shareOff, setShareOffState] = useState(false);
+  const [resumeTick, setResumeTick] = useState(0);
+  const shareOffKey = `ugm_share_off_${orderId}`;
+  // Remember "Stop" for this order, so reopening the page respects it
+  useEffect(() => {
+    try {
+      setShareOffState(localStorage.getItem(shareOffKey) === "1");
+    } catch {
+      // ignore
+    }
+  }, [shareOffKey]);
+  const setShareOff = (off: boolean) => {
+    setShareOffState(off);
+    try {
+      if (off) localStorage.setItem(shareOffKey, "1");
+      else localStorage.removeItem(shareOffKey);
+    } catch {
+      // ignore
+    }
+  };
+  // Coming back to the page: phones stop GPS for pages in the background, so start it again
+  useEffect(() => {
+    const onVisible = () => document.visibilityState === "visible" && setResumeTick((n) => n + 1);
+    document.addEventListener("visibilitychange", onVisible);
+    window.addEventListener("pageshow", onVisible);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisible);
+      window.removeEventListener("pageshow", onVisible);
+    };
+  }, []);
+  const [shareError, setShareError] = useState<string | null>(null);
+  const lastSentRef = useRef(0);
+  const sharingMine = isOwner && onTheWay && !shareOff;
+  useEffect(() => {
+    if (!sharingMine || !order || typeof navigator === "undefined" || !navigator.geolocation) return;
+    const id = order.id;
+    setShareError(null);
+    lastSentRef.current = 0; // send the first fix straight away
+    const watch = navigator.geolocation.watchPosition(
+      (pos) => {
+        const here = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+        setMyPos(here);
+        const now = Date.now();
+        if (now - lastSentRef.current < CUSTOMER_SEND_MS) return;
+        lastSentRef.current = now;
+        shareCustomerLocation(id, here.lat, here.lng).catch(() => {});
+      },
+      (err) =>
+        setShareError(
+          err.code === err.PERMISSION_DENIED
+            ? "Location is blocked — allow location so your rider can find you."
+            : "Can't get your location right now."
+        ),
+      { enableHighAccuracy: true, maximumAge: 0, timeout: 20000 }
+    );
+    return () => navigator.geolocation.clearWatch(watch);
+  }, [sharingMine, order?.id, resumeTick]); // eslint-disable-line react-hooks/exhaustive-deps
+
   // Refresh "updated x minutes ago"
   useEffect(() => {
     const t = setInterval(() => setTick((n) => n + 1), 30000);
@@ -98,11 +165,10 @@ function TrackContent() {
   const markers = useMemo<MapMarker[]>(() => {
     const list: MapMarker[] = [];
     if (tracking && location) list.push({ id: "rider", lat: location.lat, lng: location.lng, kind: "rider", label: rider?.full_name || "Rider" });
-    if (order?.delivery_lat != null && order?.delivery_lng != null) {
-      list.push({ id: "home", lat: order.delivery_lat, lng: order.delivery_lng, kind: "destination", label: "You" });
-    }
+    const dest = sharingMine && myPos ? myPos : order?.delivery_lat != null && order?.delivery_lng != null ? { lat: order.delivery_lat, lng: order.delivery_lng } : null;
+    if (dest) list.push({ id: "home", lat: dest.lat, lng: dest.lng, kind: "destination", label: isOwner ? "You" : "Customer" });
     return list;
-  }, [tracking, location, order?.delivery_lat, order?.delivery_lng, rider?.full_name]);
+  }, [tracking, location, order?.delivery_lat, order?.delivery_lng, rider?.full_name, sharingMine, myPos, isOwner]);
 
   const stepIndex = order ? STEPS.findIndex((s) => s.key === order.status) : -1;
 
@@ -113,7 +179,7 @@ function TrackContent() {
           <ArrowLeft size={20} />
         </button>
         <div className="min-w-0">
-          <h1 className="font-bold text-base leading-tight">Track your order</h1>
+          <h1 className="font-bold text-base leading-tight">{order && !isOwner ? "Track order" : "Track your order"}</h1>
           <p className="text-[11px] text-emerald-100 truncate">{order ? order.order_number : "Loading…"}</p>
         </div>
       </header>
@@ -140,8 +206,8 @@ function TrackContent() {
                 {order.status === "delivered"
                   ? "Your order has been delivered."
                   : order.rider_id
-                  ? "Waiting for your rider's location…"
-                  : "The map will show your boda rider once one is assigned."}
+                  ? "Waiting for the rider's live location…"
+                  : "The map will show the boda rider once one is assigned."}
               </div>
             )}
             {tracking && location && (
@@ -152,13 +218,30 @@ function TrackContent() {
           </div>
 
           <div className="p-4 space-y-4">
+            {/* Customer's live location for the rider */}
+            {isOwner && onTheWay && (
+              <div className={`rounded-2xl p-3.5 border flex items-center gap-3 ${sharingMine ? "bg-emerald-50 border-emerald-200" : "bg-white border-gray-200"}`}>
+                <LocateFixed size={20} className={sharingMine ? "text-emerald-700 shrink-0" : "text-gray-400 shrink-0"} />
+                <div className="flex-1 min-w-0">
+                  <p className="text-sm font-bold text-gray-900">{sharingMine ? "Sharing your live location with the rider" : "Your location is not shared"}</p>
+                  <p className="text-[11px] text-gray-500">{shareError || (sharingMine ? "Updates while this page is open — it carries on when you come back." : "Turn it on so your rider can find you.")}</p>
+                </div>
+                <button
+                  onClick={() => setShareOff(!shareOff)}
+                  className={`shrink-0 px-3 py-1.5 rounded-lg text-xs font-bold ${sharingMine ? "border border-gray-300 text-gray-700 bg-white" : "bg-emerald-700 text-white"}`}
+                >
+                  {sharingMine ? "Stop" : "Share my location"}
+                </button>
+              </div>
+            )}
+
             {/* Rider */}
             {rider && (
               <div className="bg-white border border-gray-200 rounded-2xl p-4 flex items-center gap-3">
                 <div className="w-11 h-11 rounded-full bg-emerald-100 flex items-center justify-center text-xl">🏍️</div>
                 <div className="flex-1 min-w-0">
                   <p className="text-sm font-black text-gray-900 truncate">{rider.full_name || "Your rider"}</p>
-                  <p className="text-xs text-gray-500">Your boda rider</p>
+                  <p className="text-xs text-gray-500">{isOwner ? "Your boda rider" : "Boda rider"}</p>
                 </div>
                 {rider.phone && (
                   <a href={`tel:${rider.phone.replace(/\s/g, "")}`} className="p-2.5 rounded-full bg-emerald-700 text-white" aria-label="Call rider">
@@ -207,9 +290,24 @@ function TrackContent() {
               {order.payment_reference && <p className="text-[11px] text-gray-500 mt-1">Payment reference: {order.payment_reference}</p>}
             </div>
 
-            <Link href="/chat" className="flex items-center justify-center gap-2 w-full py-3 rounded-xl bg-[#075E54] text-white text-sm font-black">
-              <MessageCircle size={17} /> Chat with UG Made
-            </Link>
+            {isAdmin && !isOwner ? (
+              <div className="grid grid-cols-2 gap-2">
+                <Link href={`/chat?c=${encodeURIComponent(order.customer_id)}`} className="flex items-center justify-center gap-2 py-3 rounded-xl bg-[#075E54] text-white text-sm font-black">
+                  <MessageCircle size={17} /> Chat customer
+                </Link>
+                {order.rider_id ? (
+                  <Link href={`/chat?c=${encodeURIComponent(order.rider_id)}`} className="flex items-center justify-center gap-2 py-3 rounded-xl bg-[#075E54] text-white text-sm font-black">
+                    <MessageCircle size={17} /> Chat rider
+                  </Link>
+                ) : (
+                  <span className="flex items-center justify-center py-3 rounded-xl border border-gray-200 text-xs text-gray-400">No rider yet</span>
+                )}
+              </div>
+            ) : (
+              <Link href="/chat" className="flex items-center justify-center gap-2 w-full py-3 rounded-xl bg-[#075E54] text-white text-sm font-black">
+                <MessageCircle size={17} /> Chat with ShopUg
+              </Link>
+            )}
           </div>
         </main>
       )}

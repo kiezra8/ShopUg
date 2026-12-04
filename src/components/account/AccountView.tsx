@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
-import { User, CreditCard, Info, LogOut, Check, Loader2, Smartphone, Banknote, Package, MapPin, MessageCircle } from "lucide-react";
+import { User, CreditCard, Info, LogOut, Trash2, Check, Loader2, Smartphone, Banknote, Package, MapPin, MessageCircle } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { PaymentMethod } from "@/types/marketplace";
 import { formatUGX } from "@/lib/utils/formatters";
@@ -77,7 +77,10 @@ const PAYMENT_OPTIONS: { id: PaymentMethod; label: string; hint: string; needsPh
 
 /** Account page for signed-in shoppers: payment method + about */
 export const AccountView: React.FC = () => {
-  const { user, updateProfile, logout } = useAuth();
+  const { user, updateProfile, logout, deleteAccount } = useAuth();
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
   const [method, setMethod] = useState<PaymentMethod | "">(user?.payment_method || "");
   const [payPhone, setPayPhone] = useState(user?.payment_phone || user?.phone || "");
   const [saving, setSaving] = useState(false);
@@ -191,18 +194,21 @@ export const AccountView: React.FC = () => {
           About
         </h2>
         <p className="text-xs text-gray-600 leading-relaxed">
-          UG Made — Made In Uganda is a marketplace for authentic Ugandan products, sold directly by local farmers,
+          ShopUg — Made In Uganda is a marketplace for authentic Ugandan products, sold directly by local farmers,
           artisans and manufacturers. Pay with MTN Mobile Money, Airtel Money, card or cash on delivery, and get
           delivery anywhere in Uganda.
         </p>
         <dl className="mt-4 grid grid-cols-2 gap-y-2 text-xs">
           <dt className="text-gray-500">App version</dt>
-          <dd className="text-gray-900 font-semibold text-right">0.1.0</dd>
+          <dd className="text-gray-900 font-semibold text-right">1.0.0</dd>
           <dt className="text-gray-500">Member since</dt>
           <dd className="text-gray-900 font-semibold text-right">
             {new Date(user.created_at).toLocaleDateString("en-UG", { year: "numeric", month: "long" })}
           </dd>
         </dl>
+        <Link href="/privacy" className="mt-3 inline-block text-xs font-bold text-emerald-700 underline">
+          Privacy Policy
+        </Link>
       </div>
 
       <button
@@ -211,6 +217,49 @@ export const AccountView: React.FC = () => {
       >
         <LogOut size={16} /> Sign Out
       </button>
+
+      {/* Permanent account deletion (required by the App Store and Google Play) */}
+      {!confirmDelete ? (
+        <button
+          onClick={() => setConfirmDelete(true)}
+          className="w-full py-2.5 text-xs font-bold text-gray-500 hover:text-red-600 flex items-center justify-center gap-1.5"
+        >
+          <Trash2 size={14} /> Delete my account
+        </button>
+      ) : (
+        <div className="border border-red-200 bg-red-50 rounded-xl p-4 text-xs text-red-900">
+          <p className="font-black text-sm mb-1">Delete your ShopUg account?</p>
+          <p className="mb-3">
+            This permanently removes your profile, chats, saved details and order history. It can&apos;t be undone.
+          </p>
+          {deleteError && <p className="mb-2 font-semibold text-red-700">{deleteError}</p>}
+          <div className="flex gap-2">
+            <button
+              onClick={() => {
+                setConfirmDelete(false);
+                setDeleteError(null);
+              }}
+              disabled={deleting}
+              className="flex-1 py-2 rounded-lg border border-gray-300 bg-white text-gray-700 font-bold"
+            >
+              Keep account
+            </button>
+            <button
+              onClick={async () => {
+                setDeleting(true);
+                setDeleteError(null);
+                const res = await deleteAccount();
+                setDeleting(false);
+                if (res.error) setDeleteError(res.error);
+              }}
+              disabled={deleting}
+              className="flex-1 py-2 rounded-lg bg-red-600 hover:bg-red-700 text-white font-black flex items-center justify-center gap-1.5"
+            >
+              {deleting ? <Loader2 size={14} className="animate-spin" /> : <Trash2 size={14} />} Delete forever
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

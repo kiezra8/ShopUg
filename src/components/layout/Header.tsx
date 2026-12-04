@@ -2,6 +2,7 @@
 
 import React, { useState, useRef, useEffect, useMemo } from "react";
 import Link from "next/link";
+import { BrandWordmark } from "@/components/layout/BrandWordmark";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { 
@@ -197,15 +198,13 @@ export const Header: React.FC = () => {
               {/* Brand logo (public/logo.png) */}
               <Image
                 src="/logo.png"
-                alt="UG Made — Made In Uganda"
+                alt="ShopUg — Made In Uganda"
                 width={44}
                 height={44}
                 priority
                 className="w-9 h-9 sm:w-10 sm:h-10 object-contain group-hover:scale-105 transition-transform"
               />
-              <span translate="no" className="font-extrabold text-xl sm:text-2xl tracking-tight text-gray-900 leading-none whitespace-nowrap">
-                UG<span className="text-emerald-700"> Made</span>
-              </span>
+              <BrandWordmark className="text-xl sm:text-2xl" />
             </Link>
 
             {/* Desktop Prominent Search Bar */}

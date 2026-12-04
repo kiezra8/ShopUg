@@ -18,7 +18,7 @@ export const VerifiedBadge: React.FC<VerifiedBadgeProps> = ({
   const config = {
     verified_made_in_uganda: {
       label: "Verified Made in Uganda",
-      shortLabel: "Verified UG Made",
+      shortLabel: "Verified ShopUg",
       icon: ShieldCheck,
       bgColor: "bg-emerald-50 text-emerald-800 border-emerald-300",
       iconColor: "text-emerald-700",

@@ -1,4 +1,4 @@
-// UG Made AI Search & Voice Assistant
+// ShopUg AI Search & Voice Assistant
 // Intelligent Multilingual Translation & Speech Processing for Made In Uganda
 
 export interface AITranslationResult {

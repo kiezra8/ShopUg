@@ -1,4 +1,4 @@
-// UG Made — Prepare photos picked from the phone / computer gallery for upload.
+// ShopUg — Prepare photos picked from the phone / computer gallery for upload.
 // Phone photos are often huge (5–15 MB) or in formats browsers can't show everywhere
 // (e.g. iPhone HEIC). We decode the picture in the browser, shrink it to a sensible
 // size and save it as a JPEG, so every upload is small, fast and displays everywhere.

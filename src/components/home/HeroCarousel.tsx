@@ -63,7 +63,7 @@ export const HeroCarousel: React.FC = () => {
       onTouchMove={handleTouchMove}
       onTouchEnd={handleTouchEnd}
       aria-roledescription="carousel"
-      aria-label="UG Made Promotional Slides"
+      aria-label="ShopUg Promotional Slides"
     >
       {/* Slides */}
       <div
@@ -81,7 +81,7 @@ export const HeroCarousel: React.FC = () => {
             <div className="absolute inset-0">
               <SafeImage
                 src={slide.image_url}
-                alt={slide.title || "UG Made"}
+                alt={slide.title || "ShopUg"}
                 fill
                 priority={index === 0}
                 className="object-cover object-center"

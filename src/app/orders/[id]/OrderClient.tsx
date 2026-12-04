@@ -24,7 +24,7 @@ export default function OrderClient() {
   const order = mockDb.getOrderById(orderIdOrNum) || mockDb.getOrders()[0];
 
   const steps = [
-    { title: "Order Placed", desc: "Received & verified by UG Made", done: true },
+    { title: "Order Placed", desc: "Received & verified by ShopUg", done: true },
     { title: "Vendor Confirmed", desc: "Locally packaged by artisan/farmer", done: true },
     { title: "Dispatched", desc: "Handed to courier partner", done: order.order_status !== "placed" },
     { title: "In Transit", desc: "En route across Uganda", done: order.order_status === "in_transit" || order.order_status === "delivered" },
@@ -206,7 +206,7 @@ export default function OrderClient() {
             href="/"
             className="inline-flex items-center gap-2 px-6 py-3 bg-green-700 hover:bg-green-800 text-white font-bold text-xs sm:text-sm rounded-xl transition shadow-md"
           >
-            <span>Continue Shopping on UG Made</span>
+            <span>Continue Shopping on ShopUg</span>
             <ArrowRight size={16} />
           </Link>
         </div>

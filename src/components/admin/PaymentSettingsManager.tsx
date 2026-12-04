@@ -1,6 +1,6 @@
 "use client";
 
-// UG Made — Admin: merchant codes & bank details used in the automatic order reply.
+// ShopUg — Admin: merchant codes & bank details used in the automatic order reply.
 
 import React, { useEffect, useState } from "react";
 import { Loader2, Save, Check } from "lucide-react";
@@ -8,9 +8,9 @@ import { PaymentSettings, fetchPaymentSettings, savePaymentSettings } from "@/li
 
 const EMPTY: PaymentSettings = {
   mtn_merchant_code: "",
-  mtn_merchant_name: "UG Made",
+  mtn_merchant_name: "ShopUg",
   airtel_merchant_code: "",
-  airtel_merchant_name: "UG Made",
+  airtel_merchant_name: "ShopUg",
   bank_name: "",
   bank_account_name: "",
   bank_account_number: "",

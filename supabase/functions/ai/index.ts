@@ -1,4 +1,4 @@
-// UG Made — AI Edge Function (Supabase / Deno)
+// ShopUg — AI Edge Function (Supabase / Deno)
 // Keeps the Gemini API key on the server. The website calls this function instead of Google directly.
 //
 // Deploy:   npx supabase functions deploy ai --project-ref <ref>
@@ -79,7 +79,7 @@ async function handle(task: string, body: Record<string, unknown>): Promise<unkn
       return gemini(
         [
           {
-            text: `This is a shopper speaking a product search on a Ugandan online marketplace. They are most likely speaking ${language}, but may use any Ugandan language (Luganda, Runyankore, Rukiga, Lusoga, Acholi, Lango, Ateso, Lugbara, Alur, Rutooro, Runyoro, Lumasaba, Swahili) or English, or mix them.
+            text: `This is a shopper speaking a product search on a Ugandan online marketplace. They are most likely speaking ${language}, but may use any Ugandan language (Luganda, Runyankore, Rukiga, Lusoga, Acholi, Lango, Ateso, Lugbara, Alur, Rutooro, Runyoro, Lumasaba, Rufumbira/Kinyarwanda, Swahili) or English, or mix them.
 Transcribe exactly what they said in the original language, identify the language, and give concise English product search keywords (drop filler like "I want", "njagala", "nataka").
 Return JSON only: {"transcript": "...", "language": "...", "english_query": "..."}. If nothing intelligible was said, return empty strings.`,
           },
@@ -100,7 +100,7 @@ Return JSON only: {"transcript": "...", "language": "...", "english_query": "...
       return gemini(
         [
           {
-            text: `You are the search engine of "UG Made — Made In Uganda", an online marketplace. A shopper searched: "${query}" (it may be in English or any Ugandan language, may be misspelt or misheard by speech recognition).
+            text: `You are the search engine of "ShopUg — Made In Uganda", an online marketplace. A shopper searched: "${query}" (it may be in English or any Ugandan language, may be misspelt or misheard by speech recognition).
 From the catalogue below, return the ids of products that match what the shopper wants, best match first. Return an empty list if nothing fits. JSON only: {"ids": ["..."]}
 Catalogue:
 ${lines}`,
@@ -135,7 +135,7 @@ Output format: JSON only
       return gemini(
         [
           {
-            text: `Translate each English user-interface string of a Ugandan online marketplace ("UG Made — Made In Uganda") into ${language} as spoken in Uganda. Keep brand names (UG Made, MTN, Airtel, MoMo), numbers, prices and "UGX" unchanged. Return ONLY a JSON array of strings in the same order and of the same length.\n${JSON.stringify(texts)}`,
+            text: `Translate each English user-interface string of a Ugandan online marketplace ("ShopUg — Made In Uganda") into ${language} as spoken in Uganda. Keep brand names (ShopUg, MTN, Airtel, MoMo), numbers, prices and "UGX" unchanged. Return ONLY a JSON array of strings in the same order and of the same length.\n${JSON.stringify(texts)}`,
           },
         ],
         true

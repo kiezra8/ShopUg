@@ -1,6 +1,6 @@
 "use client";
 
-// UG Made — one sign-in screen: Continue with Google, then sign in, and right below it
+// ShopUg — one sign-in screen: Continue with Google, then sign in, and right below it
 // "Don't have an account? Create an account" which opens the sign-up form underneath.
 
 import React, { useState } from "react";

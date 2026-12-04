@@ -1,4 +1,4 @@
-// Formatting utilities for UG Made (Made In Uganda)
+// Formatting utilities for ShopUg (Made In Uganda)
 
 export function formatUGX(amount: number): string {
   if (isNaN(amount)) return "UGX 0";

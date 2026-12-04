@@ -1,4 +1,4 @@
-// UG Made — Product catalogue in Supabase
+// ShopUg — Product catalogue in Supabase
 // Tables: products, product_images, product_variants · Storage bucket: product-images
 // Shoppers can read active products; only the admin can create, edit or delete (enforced by RLS).
 

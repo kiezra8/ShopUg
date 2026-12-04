@@ -125,7 +125,7 @@ export default function AdminDashboardPage() {
             <div>
               <div className="flex items-center gap-2">
                 <h1 className="text-xl sm:text-2xl font-black tracking-tight">
-                  UG Made Administrator Command Center
+                  ShopUg Administrator Command Center
                 </h1>
                 <span className="px-2 py-0.5 bg-emerald-950 text-emerald-300 border border-emerald-500/40 text-[10px] font-bold rounded-full">
                   Super Admin
@@ -190,7 +190,7 @@ export default function AdminDashboardPage() {
 
           <div className="bg-white border border-gray-200 rounded-2xl p-4 shadow-2xs col-span-2 md:col-span-1">
             <span className="text-[10px] font-bold text-gray-400 uppercase tracking-wider block mb-1">
-              UG Made Net Commission
+              ShopUg Net Commission
             </span>
             <div className="text-xl sm:text-2xl font-black text-emerald-800">
               {formatUGX(netMiuCommission)}

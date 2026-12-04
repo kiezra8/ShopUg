@@ -1,4 +1,4 @@
-// UG Made — Backup voice recorder (plain WAV via Web Audio).
+// ShopUg — Backup voice recorder (plain WAV via Web Audio).
 // Runs alongside the normal recorder. Some phones (notably iPhones) sometimes return an empty
 // recording from MediaRecorder; this backup captures the same microphone directly, so a voice
 // note still gets sent. WAV plays on every phone. Audio is reduced to 16 kHz mono to keep it small.

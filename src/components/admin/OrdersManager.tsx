@@ -1,6 +1,6 @@
 "use client";
 
-// UG Made — Admin: all orders, live. Adjust status, payment reference, delivery fee, notes; assign a boda rider.
+// ShopUg — Admin: all orders, live. Adjust status, payment reference, delivery fee, notes; assign a boda rider.
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";

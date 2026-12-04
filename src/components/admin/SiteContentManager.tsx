@@ -1,6 +1,6 @@
 "use client";
 
-// UG Made — Admin editor for the home carousel, category & subcategory pictures and the support photo.
+// ShopUg — Admin editor for the home carousel, category & subcategory pictures and the support photo.
 // Pictures are uploaded to the Supabase "site-images" bucket; nothing is hard-coded in the app.
 
 import React, { useCallback, useEffect, useState } from "react";

@@ -1,6 +1,6 @@
 "use client";
 
-// UG Made — Admin product manager
+// ShopUg — Admin product manager
 // The admin creates, edits and deletes every product: details, prices, wholesale terms, stock,
 // promotions, origin, photos (uploaded to Supabase Storage), variants, specifications and local names.
 

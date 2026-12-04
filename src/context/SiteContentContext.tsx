@@ -1,6 +1,6 @@
 "use client";
 
-// UG Made — Carousel slides and site pictures from Supabase (no image URLs live in the app code).
+// ShopUg — Carousel slides and site pictures from Supabase (no image URLs live in the app code).
 
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { HeroSlide } from "@/types/marketplace";
@@ -51,6 +51,7 @@ export function SiteContentProvider({ children }: { children: React.ReactNode })
       if (cached) {
         setSlides(cached.slides || []);
         setImages(cached.images || []);
+        setLoading(false); // open instantly with the saved banners; fresh ones replace them quietly
       }
     } catch {
       // ignore

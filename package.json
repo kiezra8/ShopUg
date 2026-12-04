@@ -1,14 +1,26 @@
 {
-  "name": "miu-app",
-  "version": "0.1.0",
+  "name": "shopug",
+  "version": "1.0.0",
   "private": true,
   "scripts": {
     "dev": "next dev --turbopack",
     "build": "next build",
     "start": "next start",
-    "lint": "next lint"
+    "lint": "next lint",
+    "app:sync": "next build && cap sync",
+    "app:android": "next build && cap sync android && cap open android",
+    "app:ios": "next build && cap sync ios && cap open ios",
+    "app:aab": "next build && cap sync android && cd android && gradlew.bat bundleRelease"
   },
   "dependencies": {
+    "@capacitor/android": "^9.0.0",
+    "@capacitor/app": "^9.0.2",
+    "@capacitor/browser": "^9.0.2",
+    "@capacitor/core": "^9.0.0",
+    "@capacitor/ios": "^9.0.0",
+    "@capacitor/keyboard": "^9.0.0",
+    "@capacitor/splash-screen": "^9.0.2",
+    "@capacitor/status-bar": "^9.0.2",
     "@hookform/resolvers": "^7.0.6",
     "@supabase/ssr": "^0.12.7",
     "@supabase/supabase-js": "^2.119.0",
@@ -23,6 +35,7 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@capacitor/cli": "^9.0.0",
     "@eslint/eslintrc": "^3",
     "@types/leaflet": "^1.9.12",
     "@types/node": "^20",

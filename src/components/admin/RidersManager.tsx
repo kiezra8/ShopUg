@@ -1,16 +1,19 @@
 "use client";
 
-// UG Made — Admin: create boda rider logins, see riders live on a map, reset passwords.
+// ShopUg — Admin: create boda rider logins (email + password), see riders live on a map,
+// change their email or password, and chat with them.
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import dynamic from "next/dynamic";
-import { Loader2, UserPlus, KeyRound, Copy, Check } from "lucide-react";
+import Link from "next/link";
+import { Loader2, UserPlus, KeyRound, Copy, Check, Mail, MessageCircle } from "lucide-react";
 import {
   RiderLocation,
   RiderProfile,
   createRider,
   fetchRiderLocations,
   fetchRiders,
+  setRiderEmail,
   setRiderPassword,
   subscribeToRiderLocation,
 } from "@/lib/data/orderService";
@@ -33,7 +36,7 @@ export function RidersManager() {
   const [locations, setLocations] = useState<Record<string, RiderLocation>>({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [form, setForm] = useState({ fullName: "", phone: "", login: "", password: "" });
+  const [form, setForm] = useState({ fullName: "", phone: "", email: "", password: "" });
   const [creating, setCreating] = useState(false);
   const [created, setCreated] = useState<{ login: string; password: string } | null>(null);
   const [copied, setCopied] = useState(false);
@@ -68,10 +71,14 @@ export function RidersManager() {
     setCreating(true);
     setError(null);
     try {
-      const login = form.login.trim().toLowerCase().replace(/\s+/g, "");
+      const login = form.email.trim().toLowerCase().replace(/\s+/g, "");
+      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(login)) {
+        setCreating(false);
+        return setError("Enter a valid email address for the rider.");
+      }
       await createRider({ login, password: form.password, fullName: form.fullName.trim(), phone: form.phone.trim() });
       setCreated({ login, password: form.password });
-      setForm({ fullName: "", phone: "", login: "", password: "" });
+      setForm({ fullName: "", phone: "", email: "", password: "" });
       load();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Couldn't create the rider.");
@@ -88,6 +95,18 @@ export function RidersManager() {
       alert(`Password changed. Give ${r.full_name} the new password.`);
     } catch (e) {
       alert(e instanceof Error ? e.message : "Couldn't change the password.");
+    }
+  };
+
+  const changeEmail = async (r: RiderProfile) => {
+    const email = prompt(`New login email for ${r.full_name}:`, r.email.endsWith("@riders.ugmade.app") ? "" : r.email);
+    if (!email) return;
+    try {
+      await setRiderEmail(r.id, email.trim());
+      alert(`Email changed. ${r.full_name} now signs in with ${email.trim().toLowerCase()}.`);
+      load();
+    } catch (e) {
+      alert(e instanceof Error ? e.message : "Couldn't change the email.");
     }
   };
 
@@ -109,12 +128,12 @@ export function RidersManager() {
           <UserPlus size={18} className="text-emerald-700" /> Add a boda rider
         </h2>
         <p className="text-[11px] text-gray-500">
-          Create a login for the rider. They sign in on their phone with the login and password you give them, then share their location while delivering.
+          Give the rider an email and password. They sign in on their phone with them; their live GPS location is shared automatically when they start a trip.
         </p>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
           <input className={input} required placeholder="Full name" value={form.fullName} onChange={(e) => setForm({ ...form, fullName: e.target.value })} />
           <input className={input} required type="tel" placeholder="Phone (customers can call)" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} />
-          <input className={input} required placeholder="Login ID (e.g. john256)" value={form.login} onChange={(e) => setForm({ ...form, login: e.target.value })} autoCapitalize="none" />
+          <input className={input} required type="email" placeholder="Email (rider signs in with this)" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} autoCapitalize="none" autoComplete="off" />
           <input className={input} required placeholder="Password (6+ characters)" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} />
         </div>
         <button type="submit" disabled={creating} className="px-4 py-2 bg-emerald-700 hover:bg-emerald-800 disabled:opacity-60 text-white text-xs font-black rounded-lg flex items-center gap-1.5">
@@ -123,13 +142,13 @@ export function RidersManager() {
         {created && (
           <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-3 text-xs">
             <p className="font-bold text-emerald-900">Rider created — give them these details:</p>
-            <p className="mt-1 font-mono">Login: {created.login}</p>
+            <p className="mt-1 font-mono">Email: {created.login}</p>
             <p className="font-mono">Password: {created.password}</p>
-            <p className="mt-1 text-emerald-800">They sign in at the Sign In page, typing the login (no email needed).</p>
+            <p className="mt-1 text-emerald-800">They sign in at the Sign In page with this email and password.</p>
             <button
               type="button"
               onClick={() => {
-                navigator.clipboard?.writeText(`UG Made rider login\nLogin: ${created.login}\nPassword: ${created.password}`);
+                navigator.clipboard?.writeText(`ShopUg rider login\nEmail: ${created.login}\nPassword: ${created.password}`);
                 setCopied(true);
                 setTimeout(() => setCopied(false), 1500);
               }}
@@ -179,13 +198,21 @@ export function RidersManager() {
                   <div className="flex-1 min-w-0">
                     <p className="text-sm font-bold text-gray-900 truncate">{r.full_name}</p>
                     <p className="text-[11px] text-gray-500 truncate">
-                      Login: {loginOf(r.email)} {r.phone ? `· ${r.phone}` : ""} ·{" "}
+                      {r.email.endsWith("@riders.ugmade.app") ? "Login" : "Email"}: {loginOf(r.email)} {r.phone ? `· ${r.phone}` : ""} ·{" "}
                       {online ? "Online now" : loc ? `Last seen ${new Date(loc.updated_at).toLocaleString()}` : "Never shared location"}
                     </p>
                   </div>
-                  <button onClick={() => resetPassword(r)} className="shrink-0 inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-gray-300 text-[11px] font-bold text-gray-700">
-                    <KeyRound size={12} /> New password
-                  </button>
+                  <div className="shrink-0 flex flex-wrap justify-end gap-1.5">
+                    <Link href={`/chat?c=${encodeURIComponent(r.id)}`} className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#075E54] text-white text-[11px] font-bold">
+                      <MessageCircle size={12} /> Chat
+                    </Link>
+                    <button onClick={() => changeEmail(r)} className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-gray-300 text-[11px] font-bold text-gray-700">
+                      <Mail size={12} /> Email
+                    </button>
+                    <button onClick={() => resetPassword(r)} className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-gray-300 text-[11px] font-bold text-gray-700">
+                      <KeyRound size={12} /> Password
+                    </button>
+                  </div>
                 </li>
               );
             })}

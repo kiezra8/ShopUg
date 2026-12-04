@@ -1,12 +1,18 @@
 "use client";
 
-// UG Made — Boda rider screen: share live GPS location and manage assigned deliveries.
-// Keep this screen open while delivering (phones pause GPS for websites in the background).
+// ShopUg — Boda rider screen: share live GPS location and manage assigned deliveries.
+// Starting a trip switches location sharing on automatically, so the customer and the admin
+// can follow the delivery. The map shows where each customer is.
+// Phones pause GPS for websites in the background; sharing restarts by itself when the rider comes back.
 
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import dynamic from "next/dynamic";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Loader2, LogOut, MapPin, Navigation, Phone, Package, CheckCircle2, Radio } from "lucide-react";
+import { Loader2, LogOut, MapPin, Navigation, Phone, Package, CheckCircle2, Radio, MessageCircle } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
+import { useChatUnread } from "@/context/ChatUnreadContext";
+import type { MapMarker } from "@/components/map/LiveMap";
 import { formatUGX } from "@/lib/utils/formatters";
 import {
   DbOrder,
@@ -20,14 +26,21 @@ import {
   subscribeToOrders,
 } from "@/lib/data/orderService";
 
+const LiveMap = dynamic(() => import("@/components/map/LiveMap").then((m) => m.LiveMap), {
+  ssr: false,
+  loading: () => <div className="w-full h-full bg-gray-100 animate-pulse" />,
+});
+
 const SHARING_KEY = "ugm_rider_sharing";
-const MIN_SEND_MS = 5000; // send at most every 5 seconds
+const MIN_SEND_MS = 3000; // live GPS: send at most every 3 seconds
 
 type WakeLockSentinelLike = { release: () => Promise<void> };
 
 export default function RiderPage() {
   const router = useRouter();
   const { user, loading, logout } = useAuth();
+  const { unread } = useChatUnread();
+  const [myPos, setMyPos] = useState<{ lat: number; lng: number } | null>(null);
   const [orders, setOrders] = useState<DbOrder[]>([]);
   const [contacts, setContacts] = useState<Record<string, { full_name: string; phone: string }>>({});
   const [loadingOrders, setLoadingOrders] = useState(true);
@@ -92,6 +105,7 @@ export default function RiderPage() {
     setGpsError(null);
     watchRef.current = navigator.geolocation.watchPosition(
       (pos) => {
+        setMyPos({ lat: pos.coords.latitude, lng: pos.coords.longitude });
         const now = Date.now();
         if (now - lastSentRef.current < MIN_SEND_MS) return;
         lastSentRef.current = now;
@@ -105,7 +119,7 @@ export default function RiderPage() {
             : "Can't get your location right now. Move to an open area."
         );
       },
-      { enableHighAccuracy: true, maximumAge: 3000, timeout: 20000 }
+      { enableHighAccuracy: true, maximumAge: 0, timeout: 20000 }
     );
     setSharing(true);
     keepScreenOn();
@@ -141,7 +155,15 @@ export default function RiderPage() {
     }
     if (was) startSharing();
     // Screen lock drops the wake lock — take it again when the rider comes back
-    const onVisible = () => document.visibilityState === "visible" && watchRef.current !== null && keepScreenOn();
+    const onVisible = () => {
+      if (document.visibilityState !== "visible" || watchRef.current === null) return;
+      // The phone may have stopped GPS while away — restart it and send a fresh position at once
+      navigator.geolocation.clearWatch(watchRef.current);
+      watchRef.current = null;
+      lastSentRef.current = 0;
+      startSharing();
+      keepScreenOn();
+    };
     document.addEventListener("visibilitychange", onVisible);
     return () => {
       document.removeEventListener("visibilitychange", onVisible);
@@ -150,7 +172,15 @@ export default function RiderPage() {
     };
   }, [isRider, startSharing]);
 
+  // A trip is under way → keep live location on so the customer and admin can follow it
+  const onTrip = orders.some((o) => o.status === "picked_up");
+  useEffect(() => {
+    if (isRider && onTrip && watchRef.current === null) startSharing();
+  }, [isRider, onTrip, startSharing]);
+
   const advance = async (order: DbOrder, status: "picked_up" | "delivered") => {
+    // Starting the trip turns live location on, so the customer can follow the delivery
+    if (status === "picked_up") startSharing();
     setBusyId(order.id);
     try {
       await riderUpdateOrder(order.id, status);
@@ -161,6 +191,24 @@ export default function RiderPage() {
       setBusyId(null);
     }
   };
+
+  // Map: me + every customer I'm delivering to
+  const markers = useMemo<MapMarker[]>(() => {
+    const list: MapMarker[] = [];
+    if (myPos) list.push({ id: "me", lat: myPos.lat, lng: myPos.lng, kind: "rider", label: "You" });
+    for (const o of orders) {
+      if ((o.status === "assigned" || o.status === "picked_up") && o.delivery_lat != null && o.delivery_lng != null) {
+        list.push({
+          id: o.id,
+          lat: o.delivery_lat,
+          lng: o.delivery_lng,
+          kind: "destination",
+          label: contacts[o.customer_id]?.full_name || o.order_number,
+        });
+      }
+    }
+    return list;
+  }, [myPos, orders, contacts]);
 
   if (loading || !user) {
     return (
@@ -174,7 +222,7 @@ export default function RiderPage() {
     return (
       <div className="min-h-[100dvh] flex flex-col items-center justify-center p-6 text-center">
         <h1 className="text-lg font-black text-gray-900">Riders only</h1>
-        <p className="text-sm text-gray-500 mt-1">Sign in with the rider login given to you by UG Made.</p>
+        <p className="text-sm text-gray-500 mt-1">Sign in with the rider login given to you by ShopUg.</p>
         <button onClick={() => logout().then(() => router.replace("/signin?next=/rider"))} className="mt-4 px-4 py-2 bg-emerald-700 text-white text-xs font-bold rounded-lg">
           Sign in as a rider
         </button>
@@ -189,18 +237,28 @@ export default function RiderPage() {
     <div className="min-h-[100dvh] bg-gray-50">
       <header className="sticky top-0 z-30 bg-[#075E54] text-white px-4 py-3 flex items-center justify-between shadow-md">
         <div className="min-w-0">
-          <h1 className="font-black text-base leading-tight">UG Made Rider</h1>
+          <h1 className="font-black text-base leading-tight">ShopUg Rider</h1>
           <p className="text-[11px] text-emerald-100 truncate">{user.full_name}</p>
         </div>
-        <button
-          onClick={() => {
-            stopSharing();
-            logout().then(() => router.replace("/signin?next=/rider"));
-          }}
-          className="flex items-center gap-1 text-xs font-bold bg-white/15 hover:bg-white/25 px-3 py-1.5 rounded-lg"
-        >
-          <LogOut size={14} /> Sign out
-        </button>
+        <div className="flex items-center gap-2 shrink-0">
+          <Link href="/chat" className="relative flex items-center gap-1 text-xs font-bold bg-white/15 hover:bg-white/25 px-3 py-1.5 rounded-lg">
+            <MessageCircle size={14} /> Chat
+            {unread > 0 && (
+              <span className="absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-[#25d366] text-white text-[10px] font-black flex items-center justify-center">
+                {unread}
+              </span>
+            )}
+          </Link>
+          <button
+            onClick={() => {
+              stopSharing();
+              logout().then(() => router.replace("/signin?next=/rider"));
+            }}
+            className="flex items-center gap-1 text-xs font-bold bg-white/15 hover:bg-white/25 px-3 py-1.5 rounded-lg"
+          >
+            <LogOut size={14} /> Sign out
+          </button>
+        </div>
       </header>
 
       <main className="max-w-xl mx-auto p-4 space-y-4">
@@ -228,8 +286,27 @@ export default function RiderPage() {
           >
             {sharing ? "Stop sharing location" : "Start sharing location"}
           </button>
-          <p className="mt-2 text-[11px] text-gray-500 text-center">Keep this screen open while delivering.</p>
+          <p className="mt-2 text-[11px] text-gray-500 text-center">Live while this screen is open — it carries on when you come back.</p>
         </section>
+
+        {/* Where my customers are */}
+        {active.length > 0 && (
+          <section className="bg-white border border-gray-200 rounded-2xl overflow-hidden">
+            <div className="px-4 py-2.5 border-b border-gray-100 flex items-center justify-between">
+              <h2 className="text-xs font-black text-gray-500 uppercase tracking-wider">Customer locations</h2>
+              <span className="text-[11px] text-gray-500">📍 customer · 🏍️ you</span>
+            </div>
+            <div className="h-64 relative">
+              {markers.length ? (
+                <LiveMap markers={markers} follow={false} />
+              ) : (
+                <div className="absolute inset-0 flex items-center justify-center text-xs text-gray-500 px-6 text-center">
+                  No customer location yet — call the customer, or ask them to tap &ldquo;Share my location&rdquo; on their tracking page.
+                </div>
+              )}
+            </div>
+          </section>
+        )}
 
         {/* Active deliveries */}
         <section>
@@ -287,7 +364,7 @@ export default function RiderPage() {
                       className="mt-2 w-full py-3 rounded-xl bg-emerald-700 hover:bg-emerald-800 disabled:opacity-60 text-white text-sm font-black flex items-center justify-center gap-2"
                     >
                       {busyId === o.id ? <Loader2 size={16} className="animate-spin" /> : <CheckCircle2 size={16} />}
-                      {o.status === "assigned" ? "I've picked up the order" : "Mark as delivered"}
+                      {o.status === "assigned" ? "Picked up — start trip" : "Mark as delivered"}
                     </button>
                   </li>
                 );

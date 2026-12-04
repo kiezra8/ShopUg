@@ -1,6 +1,6 @@
 "use client";
 
-// UG Made — Admin: customers, their cookie choice, and what they like (from browsing, searches, cart & orders).
+// ShopUg — Admin: customers, their cookie choice, and what they like (from browsing, searches, cart & orders).
 
 import React, { useEffect, useMemo, useState } from "react";
 import { Loader2, ChevronDown, MessageCircle } from "lucide-react";

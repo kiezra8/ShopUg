@@ -1,4 +1,4 @@
-// UG Made AI Local Language Translation Service
+// ShopUg AI Local Language Translation Service
 // Translates Luganda, Swahili, Runyankore, Acholi, and East African queries to English
 // Powered by free neural translation endpoints and Ugandan e-commerce intent parsing
 

@@ -1,4 +1,4 @@
-// UG Made — Retail vs wholesale pricing
+// ShopUg — Retail vs wholesale pricing
 import { Product, PurchaseType } from "@/types/marketplace";
 
 /** Default wholesale terms when the admin hasn't set custom ones */

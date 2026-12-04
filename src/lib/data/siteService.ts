@@ -1,4 +1,4 @@
-// UG Made — Carousel slides & site images in Supabase (tables hero_slides, site_images; bucket site-images)
+// ShopUg — Carousel slides & site images in Supabase (tables hero_slides, site_images; bucket site-images)
 // Everyone can read; only the admin can change (enforced by RLS + storage policies).
 
 import { createClient } from "@/lib/supabase/client";

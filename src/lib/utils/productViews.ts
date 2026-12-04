@@ -1,4 +1,4 @@
-// UG Made — Product photo views
+// ShopUg — Product photo views
 // Every product page shows 5 views so shoppers can understand what they are buying.
 // The admin uploads 5 photos (front, back, left, right, close-up). When a listing
 // has fewer, the missing slots are filled with zoomed crops of the main photo so the

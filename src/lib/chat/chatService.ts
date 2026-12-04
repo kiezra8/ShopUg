@@ -1,4 +1,5 @@
-// UG Made — Support chat (customer ⇄ admin) backed by Supabase
+// ShopUg — Chat with the admin, backed by Supabase. Customers and boda riders each have one
+// conversation with the admin (the rider's side is stored with sender_role "customer").
 // Table: public.messages · Storage bucket: chat-media (private voice notes)
 
 import { createClient } from "@/lib/supabase/client";
@@ -14,7 +15,7 @@ export interface ChatMessage {
   audio_path: string | null;
   audio_duration: number | null;
   is_order: boolean;
-  /** Sent automatically by UG Made (payment instructions, confirmations, delivery updates) */
+  /** Sent automatically by ShopUg (payment instructions, confirmations, delivery updates) */
   is_auto?: boolean;
   order_id?: string | null;
   /** The message this one replies to (if any) */
@@ -27,6 +28,8 @@ export interface Conversation {
   userId: string;
   name: string;
   email: string;
+  /** "rider" for boda riders, otherwise a customer */
+  role: string;
   lastMessage: ChatMessage;
   unread: number;
 }
@@ -77,10 +80,10 @@ export async function sendMessage(input: {
   return data as ChatMessage;
 }
 
-/** Name + email of a customer (admin view) */
-export async function fetchCustomerProfile(userId: string): Promise<{ name: string; email: string }> {
-  const { data } = await createClient().from("profiles").select("full_name, email").eq("id", userId).maybeSingle();
-  return { name: data?.full_name || data?.email || "Customer", email: data?.email || "" };
+/** Name + email (+ role) of the person the admin is chatting with */
+export async function fetchCustomerProfile(userId: string): Promise<{ name: string; email: string; role?: string }> {
+  const { data } = await createClient().from("profiles").select("full_name, email, role").eq("id", userId).maybeSingle();
+  return { name: data?.full_name || data?.email || "Customer", email: data?.email || "", role: data?.role || "customer" };
 }
 
 /** Live inserts/updates. Pass a conversation id to listen to one thread, or null for all (admin). */
@@ -169,8 +172,10 @@ export async function fetchConversations(): Promise<Conversation[]> {
   const ids = [...byUser.keys()];
   if (!ids.length) return [];
 
-  const { data: profiles } = await supabase.from("profiles").select("id, full_name, email").in("id", ids);
-  const pmap = new Map((profiles || []).map((p: { id: string; full_name: string | null; email: string | null }) => [p.id, p]));
+  const { data: profiles } = await supabase.from("profiles").select("id, full_name, email, role").in("id", ids);
+  const pmap = new Map(
+    (profiles || []).map((p: { id: string; full_name: string | null; email: string | null; role: string | null }) => [p.id, p])
+  );
 
   return ids.map((id) => {
     const p = pmap.get(id);
@@ -179,6 +184,7 @@ export async function fetchConversations(): Promise<Conversation[]> {
       userId: id,
       name: p?.full_name || p?.email || "Customer",
       email: p?.email || "",
+      role: p?.role || "customer",
       lastMessage: entry.last,
       unread: entry.unread,
     };

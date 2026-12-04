@@ -1,4 +1,4 @@
-// UG Made — Made In Uganda TypeScript Type Definitions
+// ShopUg — Made In Uganda TypeScript Type Definitions
 
 export type VerificationStatus = 'pending' | 'approved' | 'rejected' | 'verified_ugandan';
 

@@ -1,4 +1,4 @@
-// UG Made — Local-language product search
+// ShopUg — Local-language product search
 //
 // Browser speech engines don't know Ugandan languages, so a spoken "engatto"
 // often comes back as "in gatto", "engato" or "angatto". This module matches

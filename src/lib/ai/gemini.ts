@@ -1,4 +1,4 @@
-// UG Made — Gemini AI, called through the Supabase Edge Function "ai"
+// ShopUg — Gemini AI, called through the Supabase Edge Function "ai"
 // The Gemini API key lives only on Supabase (secret GEMINI_API_KEY) — never in the website.
 
 import { createClient, isSupabaseConfigured } from "@/lib/supabase/client";

@@ -1,12 +1,13 @@
 "use client";
 
-// UG Made — Cookie consent + "Install the app" prompt (one at a time, never on chat/admin/rider screens)
+// ShopUg — Cookie consent + "Install the app" prompt (one at a time, never on chat/admin/rider screens)
 
 import React, { useEffect, useState } from "react";
 import Image from "next/image";
 import { usePathname } from "next/navigation";
 import { Cookie, Download, Share, X } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
+import { isNativeApp } from "@/lib/native";
 import { getConsent, setConsent, syncPreferencesFromServer, PREFS_CHANGED_EVENT, ConsentChoice } from "@/lib/personalization";
 
 const INSTALL_DISMISSED_KEY = "ugm_install_dismissed_at";
@@ -53,7 +54,7 @@ export function BottomPrompts() {
 
   // Install prompt (Android / desktop Chrome & Edge) and the iPhone "Add to Home Screen" hint
   useEffect(() => {
-    if (isStandalone()) return;
+    if (isStandalone() || isNativeApp()) return;
     let dismissedAt = 0;
     try {
       dismissedAt = Number(localStorage.getItem(INSTALL_DISMISSED_KEY) || 0);
@@ -126,7 +127,7 @@ export function BottomPrompts() {
       <div className="flex items-start gap-3">
         <Image src="/icon-192.png" alt="" width={44} height={44} className="w-11 h-11 rounded-xl shrink-0" />
         <div className="flex-1 min-w-0">
-          <p className="text-sm font-black text-gray-900">Get the UG Made app</p>
+          <p className="text-sm font-black text-gray-900">Get the ShopUg app</p>
           {installEvent ? (
             <p className="text-xs text-gray-600 mt-0.5">Install it on your phone for faster shopping and order alerts.</p>
           ) : (

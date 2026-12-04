@@ -165,9 +165,9 @@ class MarketplaceStore {
         product_name: c.product.name,
         product_image: c.product.images[0]?.image_url || "",
         variant_description: c.selected_variant ? Object.values(c.selected_variant).filter(Boolean).join(" / ") : undefined,
-        // No sellers — group fulfilment by manufacturer name; UG Made (admin) fulfils every order
+        // No sellers — group fulfilment by manufacturer name; ShopUg (admin) fulfils every order
         seller_id: c.product.manufacturer || c.product.seller_id || "miu",
-        seller_name: c.product.manufacturer || c.product.seller?.business_name || "UG Made",
+        seller_name: c.product.manufacturer || c.product.seller?.business_name || "ShopUg",
         quantity: c.quantity,
         unit_price_ugx: c.unit_price_ugx,
         total_price_ugx: lineTotal,

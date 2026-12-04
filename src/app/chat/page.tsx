@@ -42,6 +42,7 @@ import {
   subscribeToMessages,
   uploadVoiceNote,
 } from "@/lib/chat/chatService";
+import { RiderProfile, fetchRiders } from "@/lib/data/orderService";
 
 
 /** Message text with tappable links: "/track?order=…" opens live tracking, web addresses open in a new tab */
@@ -266,7 +267,7 @@ function ChatThread({ conversationUserId, viewerRole, title, subtitle, onBack, o
     if (startingRef.current || activeRecordingRef.current) return;
     setSendError(null);
     if (typeof window === "undefined" || !navigator.mediaDevices?.getUserMedia) {
-      setSendError("This browser can't record voice notes. Open UG Made in Chrome or Safari, or type your message.");
+      setSendError("This browser can't record voice notes. Open ShopUg in Chrome or Safari, or type your message.");
       return;
     }
 
@@ -337,7 +338,7 @@ function ChatThread({ conversationUserId, viewerRole, title, subtitle, onBack, o
     if (!recorder && !backup) {
       stream.getTracks().forEach((t) => t.stop());
       resetStart();
-      setSendError("This browser can't record voice notes. Open UG Made in Chrome or Safari, or type your message. (code: NoRecorder)");
+      setSendError("This browser can't record voice notes. Open ShopUg in Chrome or Safari, or type your message. (code: NoRecorder)");
       return;
     }
 
@@ -485,7 +486,7 @@ function ChatThread({ conversationUserId, viewerRole, title, subtitle, onBack, o
 
   /** Who wrote a message, as shown in reply previews */
   const authorOf = (msg: ChatMessage) =>
-    msg.sender_role === viewerRole ? "You" : msg.sender_role === "admin" ? "UG Made Support" : title;
+    msg.sender_role === viewerRole ? "You" : msg.sender_role === "admin" ? "ShopUg Support" : title;
 
   /** Short preview of a message (for quotes) */
   const previewOf = (msg: ChatMessage) =>
@@ -523,7 +524,7 @@ function ChatThread({ conversationUserId, viewerRole, title, subtitle, onBack, o
             {/* Profile Avatar */}
             <div className="relative w-10 h-10 rounded-full overflow-hidden bg-white/20 border border-white/30 flex-shrink-0 flex items-center justify-center font-black">
               {viewerRole === "customer" ? (
-                <SafeImage src={AVATAR} alt="UG Made Orders Desk" fill className="object-cover" />
+                <SafeImage src={AVATAR} alt="ShopUg Orders Desk" fill className="object-cover" />
               ) : (
                 <span>{title[0]?.toUpperCase()}</span>
               )}
@@ -585,8 +586,8 @@ function ChatThread({ conversationUserId, viewerRole, title, subtitle, onBack, o
               <Shield size={14} className="text-[#075e54] shrink-0" />
               <span>
                 {viewerRole === "customer"
-                  ? "Your messages go straight to the UG Made admin team."
-                  : "Replies are sent to this customer's UG Made chat."}
+                  ? "Your messages go straight to the ShopUg admin team."
+                  : `Replies are sent to ${title}'s ShopUg chat.`}
               </span>
             </div>
           </div>
@@ -596,10 +597,10 @@ function ChatThread({ conversationUserId, viewerRole, title, subtitle, onBack, o
             <div className="flex w-full justify-start">
               <div className="relative max-w-[85%] sm:max-w-[75%] rounded-2xl p-2.5 sm:p-3 shadow-2xs bg-[#ffffff] text-[#111b21] rounded-tl-xs">
                 <div className="flex items-center gap-1 text-[11px] font-black text-[#008069] mb-1">
-                  <span>UG Made Agent • Kampala HQ</span>
+                  <span>ShopUg Agent • Kampala HQ</span>
                 </div>
                 <div className="whitespace-pre-line font-normal break-words text-[13px] sm:text-sm">
-                  👋 Jambo! Welcome to UG Made (Made In Uganda) Live Order &amp; Support Desk. Send us a message or voice note and our team will reply here.
+                  👋 Jambo! Welcome to ShopUg (Made In Uganda) Live Order &amp; Support Desk. Send us a message or voice note and our team will reply here.
                 </div>
               </div>
             </div>
@@ -653,7 +654,7 @@ function ChatThread({ conversationUserId, viewerRole, title, subtitle, onBack, o
                   {/* Sender label for the other side */}
                   {!isMine && (
                     <div className="flex items-center gap-1 text-[11px] font-black text-[#008069] mb-1">
-                      <span>{msg.sender_role === "admin" ? "UG Made Agent • Kampala HQ" : title}</span>
+                      <span>{msg.sender_role === "admin" ? "ShopUg Agent • Kampala HQ" : title}</span>
                     </div>
                   )}
 
@@ -909,9 +910,9 @@ function ChatThread({ conversationUserId, viewerRole, title, subtitle, onBack, o
         <div className="fixed inset-0 z-50 bg-[#075E54]/95 flex flex-col items-center justify-between py-12 px-6 text-white backdrop-blur-sm animate-in fade-in">
           <div className="text-center">
             <span className="text-xs uppercase tracking-widest text-emerald-300">
-              WhatsApp Audio Call • UG Made Escrow
+              WhatsApp Audio Call • ShopUg Escrow
             </span>
-            <h3 className="text-2xl font-black mt-2">{viewerRole === "customer" ? "UG Made Customer Support" : title}</h3>
+            <h3 className="text-2xl font-black mt-2">{viewerRole === "customer" ? "ShopUg Customer Support" : title}</h3>
             <p className="text-emerald-100 text-sm mt-1">
               Connected • {formatTimer(callDuration)}
             </p>
@@ -920,7 +921,7 @@ function ChatThread({ conversationUserId, viewerRole, title, subtitle, onBack, o
           <div className="relative w-32 h-32 rounded-full overflow-hidden border-4 border-white/40 shadow-2xl animate-pulse">
             <SafeImage
               src={AVATAR}
-              alt="UG Made Rep"
+              alt="ShopUg Rep"
               fill
               className="object-cover"
             />
@@ -946,14 +947,19 @@ function ChatThread({ conversationUserId, viewerRole, title, subtitle, onBack, o
   );
 }
 
-/** Admin inbox: every customer conversation, newest first */
+/** Admin inbox: customer and rider conversations, newest first */
 function AdminInbox({ onOpen }: { onOpen: (c: Conversation) => void }) {
   const router = useRouter();
   const [conversations, setConversations] = useState<Conversation[]>([]);
+  const [riders, setRiders] = useState<RiderProfile[]>([]);
+  const [tab, setTab] = useState<"customers" | "riders">("customers");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(() => {
+    fetchRiders()
+      .then(setRiders)
+      .catch(() => {});
     fetchConversations()
       .then((list) => {
         setConversations(list);
@@ -968,6 +974,15 @@ function AdminInbox({ onOpen }: { onOpen: (c: Conversation) => void }) {
     return subscribeToMessages(null, () => load());
   }, [load]);
 
+  const customerChats = conversations.filter((c) => c.role !== "rider");
+  // Every rider is listed (even without messages yet) so the admin can start a chat
+  const riderChats: (Conversation | RiderProfile)[] = [
+    ...conversations.filter((c) => c.role === "rider"),
+    ...riders.filter((r) => !conversations.some((c) => c.userId === r.id)),
+  ];
+  const unreadOf = (list: (Conversation | RiderProfile)[]) => list.reduce((n, c) => n + ("unread" in c && c.unread ? 1 : 0), 0);
+  const shown = tab === "customers" ? customerChats : riderChats;
+
   return (
     <ChatScreen className="bg-[#0b141a] sm:bg-gray-100">
       <div className="flex-1 min-h-0 w-full max-w-2xl mx-auto flex flex-col bg-white shadow-2xl">
@@ -976,10 +991,27 @@ function AdminInbox({ onOpen }: { onOpen: (c: Conversation) => void }) {
             <ArrowLeft size={20} />
           </button>
           <div>
-            <h1 className="font-bold text-base leading-tight">Customer Messages</h1>
-            <p className="text-[11px] text-emerald-100">UG Made Support Inbox • Admin</p>
+            <h1 className="font-bold text-base leading-tight">Messages</h1>
+            <p className="text-[11px] text-emerald-100">ShopUg Inbox • Customers &amp; riders</p>
           </div>
         </header>
+
+        {/* Customers / Riders */}
+        <div className="shrink-0 grid grid-cols-2 bg-[#075E54] text-white text-xs font-black">
+          {(["customers", "riders"] as const).map((t) => {
+            const n = unreadOf(t === "customers" ? customerChats : riderChats);
+            return (
+              <button
+                key={t}
+                onClick={() => setTab(t)}
+                className={`py-2.5 flex items-center justify-center gap-1.5 border-b-[3px] ${tab === t ? "border-white" : "border-transparent text-emerald-100"}`}
+              >
+                {t === "customers" ? "Customers" : "🏍️ Riders"}
+                {n > 0 && <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-[#25d366] text-white text-[10px] flex items-center justify-center">{n}</span>}
+              </button>
+            );
+          })}
+        </div>
 
         {loading ? (
           <div className="flex justify-center py-10 text-gray-400">
@@ -987,15 +1019,36 @@ function AdminInbox({ onOpen }: { onOpen: (c: Conversation) => void }) {
           </div>
         ) : error ? (
           <p className="text-xs text-red-700 bg-red-50 m-4 p-3 rounded-lg">{error}</p>
-        ) : conversations.length === 0 ? (
-          <p className="text-xs text-gray-500 text-center py-12">No customer messages yet.</p>
+        ) : shown.length === 0 ? (
+          <p className="text-xs text-gray-500 text-center py-12">
+            {tab === "customers" ? "No customer messages yet." : "No riders yet — add them in Admin → Riders."}
+          </p>
         ) : (
           <ul className="flex-1 min-h-0 overflow-y-auto divide-y divide-gray-100">
-            {conversations.map((c) => (
+            {shown.map((item) => {
+              if (!("lastMessage" in item)) {
+                // Rider with no messages yet — start a chat
+                return (
+                  <li key={item.id}>
+                    <button
+                      onClick={() => onOpen({ userId: item.id, name: item.full_name, email: item.email, role: "rider" } as Conversation)}
+                      className="w-full text-left px-4 py-3 flex items-center gap-3 hover:bg-gray-50"
+                    >
+                      <div className="w-11 h-11 rounded-full bg-amber-100 flex items-center justify-center text-lg shrink-0">🏍️</div>
+                      <div className="flex-1 min-w-0">
+                        <span className="block text-sm font-bold text-gray-900 truncate">{item.full_name}</span>
+                        <span className="block text-xs text-gray-400 truncate">Tap to start a chat</span>
+                      </div>
+                    </button>
+                  </li>
+                );
+              }
+              const c = item;
+              return (
               <li key={c.userId}>
                 <button onClick={() => onOpen(c)} className="w-full text-left px-4 py-3 flex items-center gap-3 hover:bg-gray-50">
-                  <div className="w-11 h-11 rounded-full bg-emerald-100 text-emerald-800 flex items-center justify-center font-black shrink-0">
-                    {c.name[0]?.toUpperCase()}
+                  <div className={`w-11 h-11 rounded-full flex items-center justify-center font-black shrink-0 ${c.role === "rider" ? "bg-amber-100 text-lg" : "bg-emerald-100 text-emerald-800"}`}>
+                    {c.role === "rider" ? "🏍️" : c.name[0]?.toUpperCase()}
                   </div>
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center justify-between gap-2">
@@ -1018,7 +1071,8 @@ function AdminInbox({ onOpen }: { onOpen: (c: Conversation) => void }) {
                   </div>
                 </button>
               </li>
-            ))}
+              );
+            })}
           </ul>
         )}
       </div>
@@ -1034,8 +1088,8 @@ function ChatContent() {
   // Admin: the open customer chat lives in the URL (?c=<customer id>), so the back button
   // — in the chat header or the phone's own back — returns to the list of chats.
   const openId = searchParams.get("c");
-  const [openInfo, setOpenInfo] = useState<{ name: string; email: string } | null>(null);
-  const knownRef = useRef<Map<string, { name: string; email: string }>>(new Map());
+  const [openInfo, setOpenInfo] = useState<{ name: string; email: string; role?: string } | null>(null);
+  const knownRef = useRef<Map<string, { name: string; email: string; role?: string }>>(new Map());
 
   useEffect(() => {
     if (!isAdmin || !openId) {
@@ -1066,7 +1120,7 @@ function ChatContent() {
   if (loading || !user) {
     return (
       <div className="min-h-screen bg-[#efeae2] flex items-center justify-center text-xs text-gray-500">
-        {loading ? "Connecting to UG Made Chat..." : "Redirecting to sign in..."}
+        {loading ? "Connecting to ShopUg Chat..." : "Redirecting to sign in..."}
       </div>
     );
   }
@@ -1076,7 +1130,7 @@ function ChatContent() {
       return (
         <AdminInbox
           onOpen={(c: Conversation) => {
-            knownRef.current.set(c.userId, { name: c.name, email: c.email });
+            knownRef.current.set(c.userId, { name: c.name, email: c.email, role: c.role });
             router.push(`/chat?c=${encodeURIComponent(c.userId)}`);
           }}
         />
@@ -1088,7 +1142,7 @@ function ChatContent() {
         conversationUserId={openId}
         viewerRole="admin"
         title={openInfo?.name || "Customer"}
-        subtitle={openInfo?.email || "UG Made customer"}
+        subtitle={openInfo?.role === "rider" ? `🏍️ Boda rider${openInfo.email ? ` · ${openInfo.email}` : ""}` : openInfo?.email || "ShopUg customer"}
         // Opened from the list → go back to it; opened directly (e.g. from a notification) → show the list
         onBack={() => (knownRef.current.has(openId) ? router.back() : router.replace("/chat"))}
       />
@@ -1104,12 +1158,13 @@ function ChatContent() {
     }
   }
 
+  const isRider = user.role === "rider";
   return (
     <ChatThread
       conversationUserId={user.id}
       viewerRole="customer"
-      title="UG Made Support & Orders"
-      subtitle="online • Official Ugandan Desk 🇺🇬"
+      title={isRider ? "ShopUg Admin" : "ShopUg Support & Orders"}
+      subtitle={isRider ? "Dispatch • Rider support" : "online • Official Ugandan Desk 🇺🇬"}
       onBack={() => (window.history.length > 1 ? router.back() : router.push("/"))}
       orderText={orderText}
     />
@@ -1118,7 +1173,7 @@ function ChatContent() {
 
 export default function ChatPage() {
   return (
-    <Suspense fallback={<div className="min-h-screen bg-[#efeae2] flex items-center justify-center text-xs text-gray-500">Connecting to UG Made Chat...</div>}>
+    <Suspense fallback={<div className="min-h-screen bg-[#efeae2] flex items-center justify-center text-xs text-gray-500">Connecting to ShopUg Chat...</div>}>
       <ChatContent />
     </Suspense>
   );

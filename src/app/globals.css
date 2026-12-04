@@ -15,6 +15,22 @@ body {
   -moz-osx-font-smoothing: grayscale;
 }
 
+/* Snappy taps on phones: no 300 ms double-tap wait, no grey flash on tap */
+html {
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+  -webkit-text-size-adjust: 100%;
+}
+a,
+button,
+[role="button"],
+input,
+select,
+textarea,
+label {
+  touch-action: manipulation;
+}
+
 /* Custom hide scrollbars for clean horizontal categories & trending carousels */
 .no-scrollbar::-webkit-scrollbar {
   display: none;

@@ -1,7 +1,7 @@
 "use client";
 
-// UG Made — Loud alert when a new chat message arrives.
-// • Admin: every new customer message.   • Customer: every reply from UG Made support.
+// ShopUg — Loud alert when a new chat message arrives.
+// • Admin: every new customer message.   • Customer: every reply from ShopUg support.
 // Plays a loud ringtone (generated in the browser — no sound file), vibrates the phone,
 // shows a banner in the app, and a system notification when the tab is in the background.
 // Works on any page while the app is open (fully closed apps would need push notifications).
@@ -126,7 +126,7 @@ export function MessageNotifier() {
         return;
       }
 
-      let title = "UG Made Support";
+      let title = "ShopUg Support";
       if (isAdmin) {
         let name = namesRef.current.get(msg.conversation_user_id);
         if (!name) {
@@ -216,7 +216,7 @@ export function MessageNotifier() {
           <div className="flex items-center gap-2.5 bg-white border border-gray-200 rounded-2xl shadow-xl p-3">
             <BellRing size={20} className="text-emerald-700 shrink-0" />
             <p className="flex-1 text-xs text-gray-700">
-              {isAdmin ? "Get alerted when customers message you." : "Get alerted when UG Made replies to you."}
+              {isAdmin ? "Get alerted when customers message you." : "Get alerted when ShopUg replies to you."}
             </p>
             <button
               type="button"

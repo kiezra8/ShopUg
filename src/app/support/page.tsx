@@ -49,7 +49,7 @@ export default function SupportPage() {
 
   const faqs = [
     {
-      q: "How do I pay with MTN Mobile Money or Airtel Money on UG Made?",
+      q: "How do I pay with MTN Mobile Money or Airtel Money on ShopUg?",
       a: "When checking out, select MTN Mobile Money or Airtel Money and confirm your phone number. You will receive an instant USSD authorization prompt on your handset requesting your 4-digit mobile money PIN. Once approved, your order status immediately shifts to confirmed.",
     },
     {
@@ -57,8 +57,8 @@ export default function SupportPage() {
       a: "Orders in Kampala and Wakiso are delivered within 24 to 48 hours. For all other districts (such as Jinja, Gulu, Mbarara, Mbale, and Arua), delivery takes 2 to 4 business days via our certified logistics network and regional parcel hubs. You can track your parcel anytime using your order tracking number.",
     },
     {
-      q: "What makes products on UG Made authentically 'Made in Uganda'?",
-      a: "Every product listed on UG Made undergoes verification to ensure genuine Ugandan origin: locally grown crops and coffee, manufactured goods with Ugandan value addition, handcrafted artisan creations, or locally assembled technology. Verified items display official Made in Uganda badges.",
+      q: "What makes products on ShopUg authentically 'Made in Uganda'?",
+      a: "Every product listed on ShopUg undergoes verification to ensure genuine Ugandan origin: locally grown crops and coffee, manufactured goods with Ugandan value addition, handcrafted artisan creations, or locally assembled technology. Verified items display official Made in Uganda badges.",
     },
     {
       q: "What is the returns and refund policy?",
@@ -77,7 +77,7 @@ export default function SupportPage() {
             <Headphones size={28} />
           </div>
           <h1 className="text-2xl sm:text-3xl font-black text-gray-900 tracking-tight">
-            UG Made Customer Support Centre
+            ShopUg Customer Support Centre
           </h1>
           <p className="text-xs sm:text-sm text-gray-500 mt-1">
             We are here to assist with orders, payments, delivery across Uganda, and vendor inquiries.

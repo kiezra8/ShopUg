@@ -1,4 +1,4 @@
-// UG Made — Customer preferences & recommendations
+// ShopUg — Customer preferences & recommendations
 // Nothing is recorded unless the customer accepts cookies. Preferences are kept on the device
 // (for everyone who accepts) and, for signed-in customers, also saved to the database so the
 // admin can see them and recommendations follow the customer across devices.

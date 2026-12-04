@@ -17,7 +17,7 @@ function SignInContent() {
   const router = useRouter();
   const params = useSearchParams();
   const next = safeNext(params.get("next"));
-  const reason = params.get("reason") === "chat" ? "Please sign in or create an account to chat with UG Made support." : undefined;
+  const reason = params.get("reason") === "chat" ? "Please sign in or create an account to chat with ShopUg support." : undefined;
   const { user, loading } = useAuth();
 
   useEffect(() => {
@@ -28,7 +28,7 @@ function SignInContent() {
     <div className="min-h-screen bg-white flex flex-col">
       <Header />
       <main className="flex-1 w-full max-w-md mx-auto px-4 py-8 pb-24">
-        <h1 className="text-xl font-black text-gray-900 mb-4">Sign in to UG Made</h1>
+        <h1 className="text-xl font-black text-gray-900 mb-4">Sign in to ShopUg</h1>
         <AuthForm reason={reason} redirectTo={next} onSuccess={() => router.replace(next)} />
       </main>
       <Footer />

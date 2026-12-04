@@ -1,12 +1,15 @@
 "use client";
 
-// UG Made Voice Search — speak a product in any Ugandan language.
+// ShopUg Voice Search — speak a product in any Ugandan language.
 //
-// Two ways of hearing the user:
-//  • Sunbird AI speech-to-text (real Luganda, Runyankore, Acholi, Ateso, Lugbara, Swahili, English
-//    recognition) — used automatically when a Sunbird key is saved in Settings.
-//  • The browser's speech engine — tries the chosen language first and, if the browser doesn't
-//    support it, listens with the closest-sounding language (Swahili for Bantu languages).
+// How the user is heard:
+//  • English → the browser's own speech engine (instant, very accurate for English).
+//  • Any other language → the recording goes to an AI that really understands Ugandan languages:
+//      – Sunbird AI (Ugandan speech model) when a Sunbird key is saved in Settings, otherwise
+//      – Google Gemini (through the "ai" Edge Function), which recognises every listed language.
+//    Audio is recorded as 16 kHz WAV, which both AIs accept and which works on iPhones too.
+//  • If no AI is reachable, the browser listens with the closest-sounding language
+//    (Swahili for Bantu languages).
 // Either way the words are matched phonetically against each product's local names, so
 // "engatto" still finds shoes even when the browser writes "in gatto".
 
@@ -16,7 +19,8 @@ import { Mic, Square, X, Sparkles, AlertCircle, ArrowRight, RotateCcw, Loader2 }
 import { useLanguage } from "@/context/LanguageContext";
 import { APP_LANGUAGES, getLanguage } from "@/lib/i18n/languages";
 import { getSavedSunbirdKey, sunbirdSpeechToText, translateToEnglish } from "@/lib/i18n/translator";
-import { geminiTranscribeSearch } from "@/lib/ai/gemini";
+import { checkAiAvailable, geminiTranscribeSearch } from "@/lib/ai/gemini";
+import { createWavBackup, WavBackup } from "@/lib/chat/wavBackup";
 import { translateWithFreeAI, cleanIntentPhrases, healVoiceTranscription } from "@/lib/utils/aiSearchAssistant";
 import { searchProducts, LocalMatch } from "@/lib/utils/localSearch";
 import { useProducts } from "@/context/ProductsContext";
@@ -67,6 +71,9 @@ export const VoiceSearchModal: React.FC<VoiceSearchModalProps> = ({ isOpen, onCl
   const speechRef = useRef("");
   const alternativesRef = useRef("");
   const finishRef = useRef<(() => void) | null>(null);
+  const wavRef = useRef<WavBackup | null>(null);
+  const stopRecordingRef = useRef<(() => void) | null>(null);
+  const sessionRef = useRef(0); // bumps on every start/stop so stale callbacks are ignored
 
   // Which engine is hearing the user (Sunbird / Gemini AI when they're really available, otherwise the browser)
   const [aiEngine, setAiEngine] = useState<"sunbird" | "gemini" | null>(null);
@@ -75,6 +82,15 @@ export const VoiceSearchModal: React.FC<VoiceSearchModalProps> = ({ isOpen, onCl
   useEffect(() => {
     if (isOpen) setLangCode(appLanguage.code);
   }, [isOpen, appLanguage.code]);
+
+  // Find out early (when the browser is idle) whether the speech AI is reachable,
+  // so the microphone starts instantly when the shopper opens voice search.
+  useEffect(() => {
+    const w = window as Window & { requestIdleCallback?: (cb: () => void) => number };
+    const run = () => void checkAiAvailable();
+    if (w.requestIdleCallback) w.requestIdleCallback(run);
+    else setTimeout(run, 2000);
+  }, []);
 
   const clearTimers = () => {
     if (silenceTimerRef.current) clearTimeout(silenceTimerRef.current);
@@ -94,7 +110,11 @@ export const VoiceSearchModal: React.FC<VoiceSearchModalProps> = ({ isOpen, onCl
   }, []);
 
   const stopEverything = useCallback(() => {
+    sessionRef.current++;
     clearTimers();
+    stopRecordingRef.current = null;
+    wavRef.current?.cancel();
+    wavRef.current = null;
     try {
       recognitionRef.current?.abort();
     } catch {
@@ -193,37 +213,91 @@ export const VoiceSearchModal: React.FC<VoiceSearchModalProps> = ({ isOpen, onCl
     []
   );
 
-  const startAiRecording = useCallback(async (engine: "sunbird" | "gemini") => {
-    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-    streamRef.current = stream;
-    const recorder = new MediaRecorder(stream);
-    recorderRef.current = recorder;
-    const chunks: Blob[] = [];
-    recorder.ondataavailable = (e) => e.data.size && chunks.push(e.data);
-    recorder.onstop = async () => {
-      releaseAudio();
-      setPhase("processing");
-      const blob = new Blob(chunks, { type: recorder.mimeType || "audio/webm" });
-      const engineName = engine === "sunbird" ? "Sunbird AI" : "the AI";
-      try {
-        if (engine === "sunbird") {
-          const text = await sunbirdSpeechToText(blob, lang.code);
-          if (text) return processSpeech(text);
-        } else {
-          const res = await geminiTranscribeSearch(blob, lang.name);
-          if (res?.transcript?.trim()) return processSpeech(res.transcript, "", res.english_query || "");
-        }
-        setPhase("idle");
-        setError(`${engineName} couldn't understand that recording. Please try again a little closer to the mic.`);
-      } catch {
-        setPhase("idle");
-        setError(`Couldn't reach ${engineName}. Check your internet connection and try again.`);
+  const startAiRecording = useCallback(
+    async (engine: "sunbird" | "gemini") => {
+      const session = sessionRef.current;
+      const isCurrent = () => sessionRef.current === session;
+      // WAV recorder must be created before any await (iPhones only allow audio from a tap)
+      const wav = createWavBackup();
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+      });
+      if (!isCurrent()) {
+        stream.getTracks().forEach((t) => t.stop());
+        wav?.cancel();
+        return;
       }
-    };
-    recorder.start();
-    setPhase("listening");
-    monitorLevel(stream, () => recorder.state !== "inactive" && recorder.stop());
-  }, [lang.code, lang.name, monitorLevel, processSpeech, releaseAudio]);
+      streamRef.current = stream;
+      wav?.attach(stream);
+      wavRef.current = wav;
+
+      // Normal recorder as a second copy (used if the WAV recorder captured nothing)
+      const chunks: Blob[] = [];
+      let recorder: MediaRecorder | null = null;
+      if (typeof MediaRecorder !== "undefined") {
+        try {
+          recorder = new MediaRecorder(stream);
+          recorder.ondataavailable = (e) => e.data.size && chunks.push(e.data);
+          recorder.start();
+        } catch {
+          recorder = null;
+        }
+      }
+      recorderRef.current = recorder;
+      if (!recorder && !wav) throw new Error("NoRecorder");
+
+      let stopped = false;
+      const stop = async () => {
+        if (stopped || !isCurrent()) return;
+        stopped = true;
+        stopRecordingRef.current = null;
+        if (recorder && recorder.state !== "inactive") {
+          await new Promise<void>((resolve) => {
+            recorder!.onstop = () => resolve();
+            recorder!.stop();
+            setTimeout(resolve, 800); // never wait forever
+          });
+        }
+        recorderRef.current = null;
+        const wavBlob = wav?.finish() ?? null;
+        wavRef.current = null;
+        releaseAudio();
+        if (!isCurrent()) return;
+
+        const recBlob = chunks.length ? new Blob(chunks, { type: recorder?.mimeType || "audio/webm" }) : null;
+        const blob = wavBlob || (recBlob && recBlob.size > 2000 ? recBlob : null);
+        if (!blob) {
+          setPhase("idle");
+          setError("We didn't hear anything. Tap the microphone and say the product name.");
+          return;
+        }
+
+        setPhase("processing");
+        const engineName = engine === "sunbird" ? "Sunbird AI" : "the AI";
+        try {
+          if (engine === "sunbird") {
+            const text = await sunbirdSpeechToText(blob, lang.code);
+            if (!isCurrent()) return;
+            if (text) return processSpeech(text);
+          } else {
+            const res = await geminiTranscribeSearch(blob, lang.name);
+            if (!isCurrent()) return;
+            if (res?.transcript?.trim()) return processSpeech(res.transcript, "", res.english_query || "");
+          }
+          setPhase("idle");
+          setError(`${engineName} couldn't understand that recording. Please try again a little closer to the mic.`);
+        } catch {
+          if (!isCurrent()) return;
+          setPhase("idle");
+          setError(`Couldn't reach ${engineName}. Check your internet connection and try again.`);
+        }
+      };
+      stopRecordingRef.current = stop;
+      setPhase("listening");
+      monitorLevel(stream, () => void stop());
+    },
+    [lang.code, lang.name, monitorLevel, processSpeech, releaseAudio]
+  );
 
   const startBrowserRecognition = useCallback(
     (locale: string, nextLocale: string | null) => {
@@ -339,16 +413,31 @@ export const VoiceSearchModal: React.FC<VoiceSearchModalProps> = ({ isOpen, onCl
     speechRef.current = "";
     alternativesRef.current = "";
 
-    // Use Sunbird AI only if the user has configured their own API key
-    const hasSunbird = Boolean(lang.sunbird && getSavedSunbirdKey());
-    const engine: "sunbird" | "gemini" | null = hasSunbird ? "sunbird" : null;
+    const session = sessionRef.current;
+
+    // Non-English speech goes to an AI that understands Ugandan languages:
+    // Sunbird (if the user saved a key) or Gemini (when the "ai" Edge Function is deployed).
+    // (English too when the browser has no speech engine of its own, e.g. inside the Android app.)
+    let engine: "sunbird" | "gemini" | null = null;
+    if (lang.code !== "en" || !getSpeechRecognition()) {
+      if (lang.sunbird && getSavedSunbirdKey()) engine = "sunbird";
+      else if (await checkAiAvailable()) engine = "gemini";
+    }
+    if (sessionRef.current !== session) return; // closed or restarted meanwhile
     setAiEngine(engine);
-    if (engine && typeof MediaRecorder !== "undefined") {
+    if (engine && typeof navigator.mediaDevices?.getUserMedia === "function") {
       try {
         await startAiRecording(engine);
         return;
-      } catch {
+      } catch (err) {
+        releaseAudio();
         setAiEngine(null);
+        const name = (err as { name?: string })?.name;
+        if (name === "NotAllowedError" || name === "SecurityError") {
+          setPhase("idle");
+          setError("Microphone access was blocked. Allow the microphone in your browser settings and try again.");
+          return;
+        }
       }
     }
 
@@ -360,20 +449,21 @@ export const VoiceSearchModal: React.FC<VoiceSearchModalProps> = ({ isOpen, onCl
     const knownLocales: Record<string, string> = {
       en: "en-UG",
       sw: "sw-KE",
+      rw: "rw-RW",
     };
     const primary = knownLocales[lang.code] || lang.speechFallback || "en-UG";
     const backup = primary === "en-UG" || primary === "en-US" ? null : "en-UG";
-    if (lang.code !== "en" && lang.code !== "sw") {
+    if (!knownLocales[lang.code]) {
       setNotice(
-        `Chrome can't recognise ${lang.name} directly yet — we listen using the closest speech engine and match ${lang.name} product names phonetically.`
+        `The speech AI is offline, so we're listening with the closest-sounding language and matching ${lang.name} product names phonetically.`
       );
     }
     startBrowserRecognition(primary, backup);
-  }, [lang.code, lang.name, lang.sunbird, lang.speechFallback, startBrowserRecognition, startAiRecording, stopEverything]);
+  }, [lang.code, lang.name, lang.sunbird, lang.speechFallback, startBrowserRecognition, startAiRecording, stopEverything, releaseAudio]);
 
   const finishNow = () => {
-    if (recorderRef.current && recorderRef.current.state !== "inactive") {
-      recorderRef.current.stop();
+    if (stopRecordingRef.current) {
+      stopRecordingRef.current();
       return;
     }
     finishRef.current?.();
@@ -390,7 +480,7 @@ export const VoiceSearchModal: React.FC<VoiceSearchModalProps> = ({ isOpen, onCl
       setNotice(null);
       return;
     }
-    const t = setTimeout(startListening, 250);
+    const t = setTimeout(startListening, 60);
     return () => {
       clearTimeout(t);
       stopEverything();
@@ -429,6 +519,7 @@ export const VoiceSearchModal: React.FC<VoiceSearchModalProps> = ({ isOpen, onCl
                 l.code === langCode ? "bg-emerald-700 text-white" : "bg-white text-gray-700 border border-gray-200 hover:bg-gray-100"
               }`}
             >
+              <span className="opacity-70 mr-1">{l.short}</span>
               {l.nativeName}
             </button>
           ))}
@@ -469,7 +560,7 @@ export const VoiceSearchModal: React.FC<VoiceSearchModalProps> = ({ isOpen, onCl
               ? "Recognised by Sunbird AI (Ugandan speech model)"
               : aiEngine === "gemini"
               ? "Recognised by Google Gemini AI · understands Ugandan languages"
-              : "Recognised by your browser · local words matched by UG Made"}
+              : "Recognised by your browser · local words matched by ShopUg"}
           </p>
 
           {notice && <p className="w-full text-[11px] bg-amber-50 border border-amber-200 text-amber-900 rounded-lg px-3 py-2 mb-3 text-left">{notice}</p>}

@@ -1,6 +1,6 @@
 "use client";
 
-// UG Made — Live product catalogue from Supabase.
+// ShopUg — Live product catalogue from Supabase.
 // Starts with the last catalogue seen on this device (empty on first visit), then loads the
 // real catalogue from the database. No product data or images are bundled with the app. Admin edits appear after a refresh().
 
@@ -50,7 +50,13 @@ export function ProductsProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     try {
       const cached = localStorage.getItem(CACHE_KEY);
-      if (cached) setProducts(JSON.parse(cached));
+      if (cached) {
+        const list = JSON.parse(cached);
+        if (Array.isArray(list) && list.length) {
+          setProducts(list);
+          setLoading(false); // show the saved catalogue instantly; fresh data replaces it quietly
+        }
+      }
     } catch {
       // ignore
     }

@@ -1,6 +1,6 @@
 "use client";
 
-// UG Made — Authentication backed by Supabase Auth.
+// ShopUg — Authentication backed by Supabase Auth.
 // The user's role comes from public.profiles (set by the database: only the configured
 // admin email gets 'admin'). There are no sellers — the admin manages every product.
 // The admin can switch between Admin and Customer view in the header.
@@ -10,6 +10,7 @@ import type { User } from "@supabase/supabase-js";
 import { UserProfile, UserRole } from "@/types/marketplace";
 import { createClient } from "@/lib/supabase/client";
 import { SUPABASE_ANON_KEY, SUPABASE_URL } from "@/lib/supabase/config";
+import { isNativeApp, NATIVE_AUTH_CALLBACK } from "@/lib/native";
 
 interface SignUpInput {
   email: string;
@@ -39,6 +40,8 @@ interface AuthContextType {
   /** Sends the person to Google; they come back signed in to `redirectTo` (default: Account) */
   signInWithGoogle: (redirectTo?: string) => Promise<AuthResult>;
   updateProfile: (patch: Partial<Pick<UserProfile, "full_name" | "phone" | "payment_method" | "payment_phone">>) => Promise<AuthResult>;
+  /** Permanently deletes the signed-in person's account and everything linked to it */
+  deleteAccount: () => Promise<AuthResult>;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -210,6 +213,24 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       return { error: "Can't reach the server. Check your internet connection." };
     }
     const back = redirectTo && redirectTo.startsWith("/") && !redirectTo.startsWith("//") ? redirectTo : "/settings";
+
+    // Inside the Android / iPhone app: Google refuses sign-in inside an app's web view, so open the
+    // system browser and come back through the app link (handled in NativeAppBridge).
+    if (isNativeApp()) {
+      const { data, error } = await supabase.auth.signInWithOAuth({
+        provider: "google",
+        options: {
+          redirectTo: `${NATIVE_AUTH_CALLBACK}?next=${encodeURIComponent(back)}`,
+          skipBrowserRedirect: true,
+          queryParams: { prompt: "select_account" },
+        },
+      });
+      if (error || !data?.url) return { error: friendlyError(error?.message || "Couldn't start Google sign-in.") };
+      const { Browser } = await import("@capacitor/browser");
+      await Browser.open({ url: data.url, presentationStyle: "popover" });
+      return { error: null };
+    }
+
     const { error } = await supabase.auth.signInWithOAuth({
       provider: "google",
       options: { redirectTo: `${window.location.origin}${back}`, queryParams: { prompt: "select_account" } },
@@ -261,6 +282,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
+  const deleteAccount = async (): Promise<AuthResult> => {
+    if (!user) return { error: "Please sign in first." };
+    const { error } = await supabase.rpc("delete_own_account");
+    if (error) return { error: friendlyError(error.message) };
+    await logout();
+    return { error: null };
+  };
+
   const role: UserRole = mode === "admin" && isAdmin ? "admin" : "customer";
 
   return (
@@ -277,6 +306,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         signUp,
         signInWithGoogle,
         updateProfile,
+        deleteAccount,
       }}
     >
       {children}

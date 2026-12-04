@@ -94,7 +94,7 @@ export default function AccountPage() {
               </h1>
               <p className="text-xs text-gray-500">{user?.email} • {user?.phone}</p>
               <span className="inline-block mt-1 text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 bg-emerald-100 text-emerald-800 rounded-full">
-                UG Made Verified Buyer
+                ShopUg Verified Buyer
               </span>
             </div>
           </div>

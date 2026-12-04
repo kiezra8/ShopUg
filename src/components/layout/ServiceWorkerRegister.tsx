@@ -2,7 +2,7 @@
 
 import { useEffect } from "react";
 
-/** Registers the service worker that makes UG Made an installable app (skipped on localhost while developing) */
+/** Registers the service worker that makes ShopUg an installable app (skipped on localhost while developing) */
 export function ServiceWorkerRegister() {
   useEffect(() => {
     if (!("serviceWorker" in navigator)) return;

@@ -1,7 +1,7 @@
 "use client";
 
-// UG Made — Unread chat counter for the Chat tab.
-// • Customer: number of unread messages from UG Made support.
+// ShopUg — Unread chat counter for the Chat tab.
+// • Customer: number of unread messages from ShopUg support.
 // • Admin:    number of customers (people) who have unread messages waiting.
 // Updates live: new messages raise it, opening a chat (marking messages read) lowers it.
 

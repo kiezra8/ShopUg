@@ -1,6 +1,6 @@
 "use client";
 
-// UG Made — App-wide language switching
+// ShopUg — App-wide language switching
 // English is the source language of every page. When the user picks a Ugandan
 // language, a DOM translator rewrites visible text (and placeholders / tooltips)
 // in place and keeps doing so as React renders new content. Only text-node values

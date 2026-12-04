@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
-import { Globe, Check, ChevronDown, Loader2 } from "lucide-react";
+import { Check, ChevronDown, Loader2 } from "lucide-react";
 import { useLanguage } from "@/context/LanguageContext";
 import { availableProviders } from "@/lib/i18n/translator";
 
@@ -41,7 +41,7 @@ export const LanguageSwitcher: React.FC<LanguageSwitcherProps> = ({ variant = "l
                 setLanguage(lang.code);
                 setOpen(false);
               }}
-              className={`w-full text-left flex items-center justify-between gap-2 transition ${
+              className={`w-full text-left flex items-center gap-2.5 transition ${
                 inline
                   ? `p-3 rounded-xl border ${
                       active ? "border-emerald-700 bg-emerald-50" : "border-gray-200 hover:bg-gray-50"
@@ -49,7 +49,14 @@ export const LanguageSwitcher: React.FC<LanguageSwitcherProps> = ({ variant = "l
                   : `px-3 py-2 ${active ? "bg-emerald-50" : "hover:bg-gray-50"}`
               }`}
             >
-              <span className="min-w-0">
+              <span
+                className={`shrink-0 w-9 text-center text-[11px] font-black rounded-md py-1 ${
+                  active ? "bg-emerald-700 text-white" : "bg-gray-100 text-gray-700"
+                }`}
+              >
+                {lang.short}
+              </span>
+              <span className="min-w-0 flex-1">
                 <span className="block text-sm font-bold text-gray-900 truncate">
                   {lang.nativeName}
                   {lang.nativeName !== lang.name && (
@@ -95,9 +102,18 @@ export const LanguageSwitcher: React.FC<LanguageSwitcherProps> = ({ variant = "l
         aria-label="Change app language"
         aria-expanded={open}
       >
-        {isTranslating ? <Loader2 size={variant === "dark" ? 12 : 19} className="animate-spin" /> : <Globe size={variant === "dark" ? 12 : 19} />}
-        <span className={variant === "dark" ? "" : "hidden sm:inline text-xs font-semibold"}>{language.nativeName}</span>
-        {variant === "dark" && <ChevronDown size={11} />}
+        {isTranslating ? (
+          <Loader2 size={variant === "dark" ? 12 : 16} className="animate-spin" />
+        ) : (
+          <span
+            className={`font-black tracking-tight leading-none ${
+              variant === "dark" ? "text-[11px]" : "text-[12px] px-1.5 py-1 rounded-md border border-gray-300"
+            }`}
+          >
+            {language.short}
+          </span>
+        )}
+        <ChevronDown size={variant === "dark" ? 11 : 13} />
       </button>
 
       {open && (

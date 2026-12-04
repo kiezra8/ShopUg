@@ -1,4 +1,4 @@
-// UG Made — Multi-provider translation engine for Ugandan languages
+// ShopUg — Multi-provider translation engine for Ugandan languages
 //
 // Provider order for each language:
 //   1. Sunbird AI  (Ugandan-built models — best for Luganda, Runyankore, Acholi, Ateso, Lugbara)  [needs key]

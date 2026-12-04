@@ -1,10 +1,10 @@
-// UG Made — Service worker (installable app + fast repeat visits + offline fallback)
+// ShopUg — Service worker (installable app + fast repeat visits + offline fallback)
 // • Pages: network first (always fresh), falls back to the saved copy when offline.
 // • App code (/_next/static): saved forever (file names change with every release).
 // • Product / carousel photos from Supabase Storage: shown from the saved copy, refreshed in the background.
 // • Everything else (database, chat, maps) always goes to the network.
 
-const VERSION = "ugm-v1";
+const VERSION = "shopug-v2";
 const PAGES = `pages-${VERSION}`;
 const STATIC = `static-${VERSION}`;
 const IMAGES = `images-${VERSION}`;

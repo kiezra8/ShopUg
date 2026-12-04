@@ -1,4 +1,4 @@
-// UG Made — Orders, payment settings and boda riders (Supabase)
+// ShopUg — Orders, payment settings and boda riders (Supabase)
 // Orders are placed through the database function place_order(), which calculates prices
 // from the products table and posts the automatic payment-instructions reply in the chat.
 
@@ -220,6 +220,11 @@ export async function setRiderPassword(riderId: string, password: string): Promi
   if (error) throw friendly(error);
 }
 
+export async function setRiderEmail(riderId: string, email: string): Promise<void> {
+  const { error } = await createClient().rpc("admin_set_rider_email", { p_rider: riderId, p_email: email });
+  if (error) throw friendly(error);
+}
+
 export async function fetchRiderLocations(): Promise<RiderLocation[]> {
   const { data, error } = await createClient().from("rider_locations").select("*");
   if (error) throw friendly(error);
@@ -281,6 +286,12 @@ export async function fetchRiderOrders(riderId: string): Promise<DbOrder[]> {
 
 export async function riderUpdateOrder(orderId: string, status: "picked_up" | "delivered"): Promise<void> {
   const { error } = await createClient().rpc("rider_update_order", { p_order_id: orderId, p_status: status });
+  if (error) throw friendly(error);
+}
+
+/** Customer shares where they are right now, so the rider can find them */
+export async function shareCustomerLocation(orderId: string, lat: number, lng: number): Promise<void> {
+  const { error } = await createClient().rpc("customer_share_location", { p_order_id: orderId, p_lat: lat, p_lng: lng });
   if (error) throw friendly(error);
 }
 

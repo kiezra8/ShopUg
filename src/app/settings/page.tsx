@@ -14,12 +14,12 @@ import {
   ChevronRight, 
   Check, 
   SlidersHorizontal,
-  Globe,
   KeyRound
 } from "lucide-react";
 import { LanguageSwitcher } from "@/components/layout/LanguageSwitcher";
 import { getSavedSunbirdKey, setSavedSunbirdKey } from "@/lib/i18n/translator";
 import { useAuth } from "@/context/AuthContext";
+import { useLanguage } from "@/context/LanguageContext";
 import { Header } from "@/components/layout/Header";
 import { Footer } from "@/components/layout/Footer";
 import { BottomNavigation } from "@/components/layout/BottomNavigation";
@@ -29,6 +29,7 @@ import { AccountView } from "@/components/account/AccountView";
 /** Existing settings screen — shown to the platform admin */
 function AdminSettings() {
   const { user, role, switchRole, logout } = useAuth();
+  const { language } = useLanguage();
   const [notificationsEnabled, setNotificationsEnabled] = useState(true);
   const [smsUpdates, setSmsUpdates] = useState(true);
   const [savedSuccess, setSavedSuccess] = useState(false);
@@ -113,11 +114,11 @@ function AdminSettings() {
           {/* App Language */}
           <div id="language" className="bg-white border border-gray-200 rounded-2xl p-6 shadow-2xs">
             <h2 className="text-base font-black text-gray-900 mb-1 flex items-center gap-2">
-              <Globe size={18} className="text-emerald-700" />
+              <span className="text-[11px] font-black bg-emerald-700 text-white rounded-md px-1.5 py-0.5 leading-none">{language.short}</span>
               <span>App Language</span>
             </h2>
             <p className="text-xs text-gray-500 mb-4">
-              UG Made is in English by default. Pick a Ugandan language and the whole app — menus, buttons and
+              ShopUg is in English by default. Pick a Ugandan language and the whole app — menus, buttons and
               product details — switches to it. Voice search listens in the same language.
             </p>
             <LanguageSwitcher inline />
@@ -132,7 +133,7 @@ function AdminSettings() {
                   Sunbird AI
                 </a>{" "}
                 key for Ugandan-built translation and speech recognition (Luganda, Runyankore, Acholi, Ateso, Lugbara).
-                Google Gemini AI runs securely on the UG Made server and covers every other language.
+                Google Gemini AI runs securely on the ShopUg server and covers every other language.
               </p>
               <label className="block">
                 <span className="block text-gray-700 font-medium mb-1">Sunbird AI API key</span>
@@ -217,7 +218,7 @@ function AdminSettings() {
               <span>Evaluation Role Simulator</span>
             </h2>
             <p className="text-xs text-gray-600 mb-4 leading-relaxed">
-              Experience UG Made from all perspectives. Switch instantly between Customer and Platform Administrator views:
+              Experience ShopUg from all perspectives. Switch instantly between Customer and Platform Administrator views:
             </p>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -316,7 +317,7 @@ function AdminSettings() {
               className="w-full py-3.5 bg-red-50 hover:bg-red-100 border border-red-200 text-red-600 rounded-xl text-xs font-black transition flex items-center justify-center gap-2"
             >
               <LogOut size={16} />
-              <span>Sign Out of UG Made</span>
+              <span>Sign Out of ShopUg</span>
             </button>
           </div>
         </div>
@@ -350,7 +351,7 @@ export default function SettingsPage() {
         ) : (
           <>
             <h1 className="text-xl font-black text-gray-900 mb-1">Sign In</h1>
-            <p className="text-xs text-gray-500 mb-4">Sign in or create an account to manage payments and chat with UG Made.</p>
+            <p className="text-xs text-gray-500 mb-4">Sign in or create an account to manage payments and chat with ShopUg.</p>
             <AuthForm />
           </>
         )}

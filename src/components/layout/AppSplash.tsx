@@ -1,18 +1,19 @@
 "use client";
 
-// UG Made — Loading screen shown while the app first opens.
+// ShopUg — Loading screen shown while the app first opens.
 // It covers the page (it is part of the server HTML, so it appears instantly) until the
 // products, carousel and category pictures have loaded and the first carousel photo is
 // ready — then fades out. Visitors never see empty boxes popping in.
 
 import React, { useEffect, useState } from "react";
+import { BrandWordmark } from "@/components/layout/BrandWordmark";
 import Image from "next/image";
 import { usePathname } from "next/navigation";
 import { useProducts } from "@/context/ProductsContext";
 import { useSiteContent } from "@/context/SiteContentContext";
 import { lockPageScroll } from "@/lib/utils/scrollLock";
 
-const MAX_WAIT_MS = 6000; // never keep people waiting longer than this
+const MAX_WAIT_MS = 2500; // never keep people waiting longer than this
 
 // Screens that don't show products/carousel open straight away (chat, admin, rider, tracking, account…)
 const NO_SPLASH = /^\/(chat|admin|rider|track|signin|settings|account)/;
@@ -59,7 +60,7 @@ export function AppSplash() {
   // loading screen stayed on the page and kept the page from scrolling.)
   useEffect(() => {
     if (phase !== "fade") return;
-    const t = setTimeout(() => setPhase("gone"), 450);
+    const t = setTimeout(() => setPhase("gone"), 250);
     return () => clearTimeout(t);
   }, [phase]);
 
@@ -74,17 +75,15 @@ export function AppSplash() {
 
   return (
     <div
-      className={`fixed inset-0 z-[200] bg-white flex flex-col items-center justify-center transition-opacity duration-[450ms] ${
+      className={`fixed inset-0 z-[200] bg-white flex flex-col items-center justify-center transition-opacity duration-[250ms] ${
         phase === "fade" ? "opacity-0 pointer-events-none" : "opacity-100"
       }`}
       aria-busy="true"
-      aria-label="Loading UG Made"
+      aria-label="Loading ShopUg"
       translate="no"
     >
-      <Image src="/logo.png" alt="UG Made" width={112} height={112} priority className="w-24 h-24 sm:w-28 sm:h-28 object-contain animate-[splashPulse_1.6s_ease-in-out_infinite]" />
-      <span className="mt-3 text-2xl font-extrabold tracking-tight text-gray-900">
-        UG<span className="text-emerald-700"> Made</span>
-      </span>
+      <Image src="/logo.png" alt="ShopUg" width={112} height={112} priority className="w-24 h-24 sm:w-28 sm:h-28 object-contain animate-[splashPulse_1.6s_ease-in-out_infinite]" />
+      <BrandWordmark className="mt-3 text-3xl" />
       {/* Uganda-flag loading bar */}
       <div className="mt-5 h-1 w-28 rounded-full bg-gray-100 overflow-hidden">
         <div className="h-full w-1/2 rounded-full bg-gradient-to-r from-black via-yellow-400 to-red-600 animate-[splashBar_1.1s_ease-in-out_infinite]" />
