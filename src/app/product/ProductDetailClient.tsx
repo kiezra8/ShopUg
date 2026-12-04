@@ -3,7 +3,7 @@
 import { ProductSeo } from "@/components/product/ProductSeo";
 import React, { useEffect, useState } from "react";
 import { trackEvent } from "@/lib/personalization";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { 
   Heart, 
@@ -30,11 +30,14 @@ import { ProductReviews } from "@/components/product/ProductReviews";
 import { DeliveryEstimator } from "@/components/product/DeliveryEstimator";
 import { ProductCard } from "@/components/product/ProductCard";
 
-/** Resolves ?slug= to a product from the live catalogue */
-export default function ProductDetailClient() {
-  const slug = useSearchParams().get("slug") || "";
+/**
+ * Shows one product from the live catalogue. `initialProduct` comes from the build
+ * (pre-built /products/<slug> pages), so the page has full content before any data loads;
+ * live data (price, stock) replaces it as soon as the catalogue arrives.
+ */
+export default function ProductDetailClient({ slug, initialProduct }: { slug: string; initialProduct?: Product }) {
   const { getBySlug, loading } = useProducts();
-  const product = getBySlug(slug);
+  const product = getBySlug(slug) || initialProduct;
 
   if (!product || product.status !== "active") {
     return (

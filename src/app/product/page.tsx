@@ -1,10 +1,10 @@
 import { Suspense } from "react";
-import ProductDetailClient from "./ProductDetailClient";
+import ProductFromQuery from "./ProductFromQuery";
 
 export default function ProductDetailPage() {
   return (
     <Suspense fallback={null}>
-      <ProductDetailClient />
+      <ProductFromQuery />
     </Suspense>
   );
 }

@@ -6,9 +6,12 @@ import { SUPABASE_ANON_KEY, SUPABASE_URL } from "@/lib/supabase/config";
 export const dynamic = "force-static";
 
 /** Every active product, read from the database when the site is built (each deploy refreshes it) */
-async function activeProducts(): Promise<{ slug: string; updated_at: string }[]> {
+type SitemapProduct = { slug: string; updated_at: string; product_images?: { image_url: string | null }[] };
+
+async function activeProducts(): Promise<SitemapProduct[]> {
   try {
-    const res = await fetch(`${SUPABASE_URL}/rest/v1/products?select=slug,updated_at&status=eq.active&order=updated_at.desc&limit=5000`, {
+    const select = "slug,updated_at,product_images(image_url)";
+    const res = await fetch(`${SUPABASE_URL}/rest/v1/products?select=${select}&status=eq.active&order=updated_at.desc&limit=5000`, {
       headers: { apikey: SUPABASE_ANON_KEY, Authorization: `Bearer ${SUPABASE_ANON_KEY}` },
       signal: AbortSignal.timeout(15000),
     });
@@ -37,10 +40,16 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   }));
 
   const productPages: MetadataRoute.Sitemap = (await activeProducts()).map((p) => ({
-    url: `${SITE_URL}/product?slug=${encodeURIComponent(p.slug)}`,
+    url: `${SITE_URL}/products/${encodeURIComponent(p.slug)}`,
     lastModified: p.updated_at ? new Date(p.updated_at) : now,
     changeFrequency: "weekly",
     priority: 0.7,
+    // Product photos, so they can appear in Google Images
+    images: (p.product_images || [])
+      .map((i) => i.image_url)
+      .filter((u): u is string => typeof u === "string" && /^https:\/\//.test(u))
+      .slice(0, 10)
+      .map((u) => u.replace(/&/g, "&amp;")),
   }));
 
   return [...staticPages, ...categoryPages, ...productPages];

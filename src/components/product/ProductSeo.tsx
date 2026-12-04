@@ -2,11 +2,12 @@
 
 // ShopUg — Search-engine details for one product page: title, description, canonical link,
 // social preview, and schema.org Product data (price in UGX, stock, rating) for Google rich results.
-// Product pages are rendered in the browser (/product?slug=…), and Google runs the page's
-// JavaScript, so these are set once the product has loaded.
+// On pre-built pages (/products/<slug>) this is already in the HTML; on the /product?slug=… fallback
+// it is set once the product has loaded. The canonical address is always /products/<slug>.
 
 import { useEffect } from "react";
 import type { Product } from "@/types/marketplace";
+import { SITE_URL } from "@/lib/site";
 
 function setMeta(attr: "name" | "property", key: string, content: string) {
   let el = document.head.querySelector<HTMLMetaElement>(`meta[${attr}="${key}"]`);
@@ -29,8 +30,7 @@ function setCanonical(href: string) {
 }
 
 export function ProductSeo({ product }: { product: Product }) {
-  const origin = typeof window !== "undefined" ? window.location.origin : "";
-  const url = `${origin}/product?slug=${encodeURIComponent(product.slug)}`;
+  const url = `${SITE_URL}/products/${encodeURIComponent(product.slug)}`;
   const images = product.images.map((i) => i.image_url).filter(Boolean);
   const description = (product.short_description || product.full_description || `${product.name} — made in Uganda.`)
     .replace(/\s+/g, " ")

@@ -1,27 +1,12 @@
 // ShopUg — Site address and contact settings, in one place.
 //
-// Set these in Cloudflare Pages → Settings → Variables (Production), then redeploy:
-//   NEXT_PUBLIC_SITE_URL                 https://your-domain   (once your domain is connected)
-//   NEXT_PUBLIC_SUPPORT_EMAIL            support@your-domain
-//   NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION the code from Google Search Console (HTML tag method)
-//
-// Until NEXT_PUBLIC_SITE_URL is set, the site uses its Cloudflare Pages address
-// (https://<project>.pages.dev), worked out from Cloudflare's build variable CF_PAGES_URL.
+// The site lives at https://shopug.app. Optional overrides in Cloudflare Pages → Settings → Variables:
+//   NEXT_PUBLIC_SITE_URL                 another address (e.g. for a test copy)
+//   NEXT_PUBLIC_SUPPORT_EMAIL            support@shopug.app (once Email Routing is set up)
+//   NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION code from Google Search Console (only for the "HTML tag" method)
 
-function pagesProductionUrl(): string | null {
-  const preview = process.env.CF_PAGES_URL; // e.g. https://a1b2c3d4.shopug.pages.dev
-  if (!preview) return null;
-  try {
-    const host = new URL(preview).hostname.split(".");
-    // <hash>.<project>.pages.dev → <project>.pages.dev
-    return host.length > 3 ? `https://${host.slice(1).join(".")}` : `https://${host.join(".")}`;
-  } catch {
-    return null;
-  }
-}
-
-/** Public address of the website, without a trailing slash (used at build time) */
-export const SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL || pagesProductionUrl() || "http://localhost:3000").replace(/\/+$/, "");
+/** Public address of the website, without a trailing slash */
+export const SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL || "https://shopug.app").replace(/\/+$/, "");
 
 export const SITE_NAME = "ShopUg";
 export const SITE_TAGLINE = "Made In Uganda Marketplace";

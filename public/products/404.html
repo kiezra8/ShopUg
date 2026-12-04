@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>ShopUg</title>
+<script>
+  // A product added since the last deploy has no pre-built page yet — open the live product page instead.
+  (function () {
+    var parts = location.pathname.replace(/\/+$/, "").split("/");
+    var slug = parts[parts.length - 1];
+    location.replace(slug && slug !== "products" ? "/product?slug=" + encodeURIComponent(decodeURIComponent(slug)) : "/");
+  })();
+</script>
+</head>
+<body style="font-family:system-ui;text-align:center;padding:3rem;color:#555">Opening product… <a href="/">ShopUg</a></body>
+</html>

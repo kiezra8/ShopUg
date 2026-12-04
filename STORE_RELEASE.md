@@ -106,30 +106,38 @@ Data is encrypted in transit. Users can delete their account in the app (Account
 
 **Keywords (iOS, 100 chars):** uganda,shopping,kampala,mobile money,coffee,kitenge,crafts,luganda,made in uganda,market
 
-## 7. Your domain and Google Search
+## 7. shopug.app and Google Search
 
-The website is built for Google already: sitemap with every product (`/sitemap.xml`, refreshed on each
-deploy), `robots.txt`, page titles and descriptions, product data for Google rich results (price in UGX,
-stock, rating), a share image, and private pages hidden from search.
+The site is built for **https://shopug.app** (set in `src/lib/site.ts`). Already in place:
+- `https://shopug.app/sitemap.xml` — home, categories, every product page (with photos), refreshed on every deploy
+- `https://shopug.app/robots.txt` — points Google to the sitemap; private screens are excluded
+- Every product is a pre-built page at `/products/<name>` with its title, description, price, photos and
+  Google product data (price in UGX, stock, rating, breadcrumbs) in the HTML
+- Canonical links to shopug.app on every page; the `*.pages.dev` addresses are marked "noindex"
 
-**Connect the domain (Cloudflare):**
-1. Buy the domain (a `.ug` or `.com`). Buying it through Cloudflare Registrar is simplest; otherwise add the
-   domain to Cloudflare and change its nameservers at the seller.
-2. Cloudflare → Workers & Pages → your project → Custom domains → add `yourdomain` and `www.yourdomain`.
-3. Settings → Variables and secrets (Production) → add:
-   - `NEXT_PUBLIC_SITE_URL` = `https://yourdomain`
-   - `NEXT_PUBLIC_SUPPORT_EMAIL` = `support@yourdomain` (Cloudflare → Email Routing can forward it to Gmail for free)
-4. Deployments → Retry the latest deployment, so the sitemap and links use the new domain.
-5. Supabase → Authentication → URL Configuration: Site URL = `https://yourdomain`, and add
-   `https://yourdomain/**` to Redirect URLs (email confirmations and Google sign-in on the website).
+**Google Search Console (one time, ~5 minutes):**
+1. Open [search.google.com/search-console](https://search.google.com/search-console) and sign in with the
+   Google account that should own the site.
+2. **Add property** → choose **Domain** → type `shopug.app` → Continue.
+3. Google shows a TXT record. Because shopug.app is on Cloudflare, click **"Start verification"** with
+   Cloudflare (it adds the record for you). If you're not offered that: Cloudflare → shopug.app → DNS →
+   Add record → Type `TXT`, Name `@`, Content = the `google-site-verification=…` text → Save → back in
+   Google click **Verify** (it can take a few minutes).
+4. Left menu → **Sitemaps** → enter `sitemap.xml` → **Submit**. Status should say "Success" with ~27 pages.
+5. **URL inspection** (top bar) → `https://shopug.app/` → **Request indexing**. Do the same for 2–3 key products.
+6. Over the next days, check **Pages** (what's indexed) and **Enhancements → Products / Breadcrumbs** for errors.
 
-**Google Search Console:**
-1. [search.google.com/search-console](https://search.google.com/search-console) → Add property → **Domain** →
-   `yourdomain`. With the domain on Cloudflare, Google offers to add the DNS record automatically.
-   (Alternative: "URL prefix" + HTML tag → put the code in `NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION` and redeploy.)
-2. Sitemaps → submit `https://yourdomain/sitemap.xml`.
-3. URL Inspection → enter the home page → Request indexing.
+**Cloudflare, also recommended:**
+- Workers & Pages → shopug → Custom domains → add `www.shopug.app` too. Then Rules → Redirect Rules →
+  "Redirect from WWW to root" template, so everyone lands on `https://shopug.app`.
+- Email → Email Routing → create `support@shopug.app` forwarding to your Gmail, then in the Pages project
+  Settings → Variables add `NEXT_PUBLIC_SUPPORT_EMAIL` = `support@shopug.app` and redeploy.
 
-**Google Business Profile** (shows ShopUg on Google Maps and in "near me" searches):
-[business.google.com](https://business.google.com) → add ShopUg, category "Online store", add the website and
-phone number.
+**Supabase** → Authentication → URL Configuration: Site URL `https://shopug.app`; Redirect URLs add
+`https://shopug.app/**` (keep `ug.shopug.app://**` for the phone app).
+
+**New products:** they appear on the site immediately at `/product?slug=…`; their pre-built page and sitemap
+entry are created on the next deploy (any push to `main`, or Cloudflare → Deployments → Retry deployment).
+
+**Google Business Profile** (Google Maps / "near me"): [business.google.com](https://business.google.com) →
+add ShopUg, category "Online store", website `https://shopug.app`.

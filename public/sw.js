@@ -4,7 +4,7 @@
 // • Product / carousel photos from Supabase Storage: shown from the saved copy, refreshed in the background.
 // • Everything else (database, chat, maps) always goes to the network.
 
-const VERSION = "shopug-v2";
+const VERSION = "shopug-v3";
 const PAGES = `pages-${VERSION}`;
 const STATIC = `static-${VERSION}`;
 const IMAGES = `images-${VERSION}`;
