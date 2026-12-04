@@ -9,7 +9,9 @@
 #   ANDROID_KEYSTORE_PASSWORD   its password
 #   ANDROID_KEY_ALIAS           shopug
 #   ANDROID_KEY_PASSWORD        same as the keystore password
-#   PLAY_SERVICE_ACCOUNT_JSON   Google Cloud service account key (JSON) with access in Play Console
+#   PLAY_SERVICE_ACCOUNT_JSON   OPTIONAL — Google Cloud service account key (JSON) with access in Play Console.
+#                               Without it the workflow only builds the signed .aab: download it from the
+#                               run's "Artifacts" section and upload it in Play Console yourself.
 #
 # Note: Google requires the very FIRST upload of a new app to be done by hand in Play Console.
 
@@ -42,6 +44,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
+      HAS_PLAY_KEY: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON != '' }}
       # Always higher than any earlier upload (the first, hand-uploaded build is versionCode 1)
       ANDROID_VERSION_CODE: ${{ github.run_number }}0
       ANDROID_VERSION_NAME: 1.0.${{ github.run_number }}
@@ -104,6 +107,7 @@ jobs:
           retention-days: 30
 
       - name: Release notes
+        if: env.HAS_PLAY_KEY == 'true'
         env:
           NOTES: ${{ inputs.release_notes }}
         run: |
@@ -111,6 +115,7 @@ jobs:
           printf '%s\n' "$NOTES" | cut -c1-500 > whatsnew/whatsnew-en-US
 
       - name: Upload to Google Play
+        if: env.HAS_PLAY_KEY == 'true'
         uses: r0adkll/upload-google-play@v1
         with:
           serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
@@ -119,6 +124,16 @@ jobs:
           track: ${{ inputs.track }}
           status: ${{ inputs.status }}
           whatsNewDirectory: whatsnew
+
+      - name: How to upload by hand
+        if: env.HAS_PLAY_KEY != 'true'
+        run: |
+          {
+            echo "### Signed app bundle ready — version ${ANDROID_VERSION_NAME} (versionCode ${ANDROID_VERSION_CODE})"
+            echo ""
+            echo "1. Scroll down to **Artifacts** on this page and download **shopug-${ANDROID_VERSION_NAME}-aab** (unzip it to get app-release.aab)."
+            echo "2. Play Console → ShopUg → Testing (or Production) → Create new release → upload app-release.aab → Next → Save → Roll out."
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Remove signing files
         if: always()
