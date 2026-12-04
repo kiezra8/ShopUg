@@ -36,7 +36,7 @@ function AdminSettings() {
 
   const [fullName, setFullName] = useState(user?.full_name || "Israel Mukasa");
   const [phone, setPhone] = useState(user?.phone || "+256 701 445566");
-  const [email, setEmail] = useState(user?.email || "israel.mukasa@miu.ug");
+  const [email, setEmail] = useState(user?.email || "");
 
   const [sunbirdKey, setSunbirdKey] = useState("");
   const [keysSaved, setKeysSaved] = useState(false);

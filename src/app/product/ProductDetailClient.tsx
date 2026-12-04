@@ -1,5 +1,6 @@
 "use client";
 
+import { ProductSeo } from "@/components/product/ProductSeo";
 import React, { useEffect, useState } from "react";
 import { trackEvent } from "@/lib/personalization";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -141,6 +142,7 @@ function ProductDetailView({ product }: { product: Product }) {
       <Header />
 
       <main className="flex-1 max-w-7xl mx-auto px-4 sm:px-6 py-4 sm:py-6 w-full">
+        <ProductSeo product={product} />
         {/* Breadcrumb Navigation */}
         <nav className="flex items-center gap-1.5 text-xs text-gray-500 mb-6 flex-wrap">
           <Link href="/" className="hover:text-green-800 transition">

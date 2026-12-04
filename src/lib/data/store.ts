@@ -160,7 +160,7 @@ export const INITIAL_PLATFORM_SETTINGS: PlatformSettings = {
   cash_on_delivery_enabled: true,
   support_phone: "+256 700 123 456",
   support_whatsapp: "+256 700 123 456",
-  support_email: "support@miu.ug",
+  support_email: process.env.NEXT_PUBLIC_SUPPORT_EMAIL || "",
   delivery_fees: {
     "Kampala": 5000,
     "Wakiso": 7000,

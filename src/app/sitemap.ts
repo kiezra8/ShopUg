@@ -1,25 +1,47 @@
 import { MetadataRoute } from "next";
 import { CATEGORIES } from "@/lib/data/store";
+import { SITE_URL } from "@/lib/site";
+import { SUPABASE_ANON_KEY, SUPABASE_URL } from "@/lib/supabase/config";
 
 export const dynamic = "force-static";
 
-export default function sitemap(): MetadataRoute.Sitemap {
-  const baseUrl = "https://miu.ug";
+/** Every active product, read from the database when the site is built (each deploy refreshes it) */
+async function activeProducts(): Promise<{ slug: string; updated_at: string }[]> {
+  try {
+    const res = await fetch(`${SUPABASE_URL}/rest/v1/products?select=slug,updated_at&status=eq.active&order=updated_at.desc&limit=5000`, {
+      headers: { apikey: SUPABASE_ANON_KEY, Authorization: `Bearer ${SUPABASE_ANON_KEY}` },
+      signal: AbortSignal.timeout(15000),
+    });
+    if (!res.ok) return [];
+    const rows = await res.json();
+    return Array.isArray(rows) ? rows.filter((r) => typeof r?.slug === "string") : [];
+  } catch {
+    return [];
+  }
+}
 
+export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
+  const now = new Date();
   const staticPages: MetadataRoute.Sitemap = [
-    { url: `${baseUrl}`, lastModified: new Date(), changeFrequency: "daily", priority: 1.0 },
-    { url: `${baseUrl}/categories`, lastModified: new Date(), changeFrequency: "weekly", priority: 0.9 },
-    { url: `${baseUrl}/support`, lastModified: new Date(), changeFrequency: "monthly", priority: 0.7 },
+    { url: `${SITE_URL}/`, lastModified: now, changeFrequency: "daily", priority: 1.0 },
+    { url: `${SITE_URL}/categories`, lastModified: now, changeFrequency: "weekly", priority: 0.9 },
+    { url: `${SITE_URL}/support`, lastModified: now, changeFrequency: "monthly", priority: 0.5 },
+    { url: `${SITE_URL}/privacy`, lastModified: now, changeFrequency: "yearly", priority: 0.3 },
   ];
 
-  // Products live in the database; they are reachable from the home, category and search pages
-
   const categoryPages: MetadataRoute.Sitemap = CATEGORIES.map((c) => ({
-    url: `${baseUrl}/categories/${c.slug}`,
-    lastModified: new Date(),
+    url: `${SITE_URL}/categories/${c.slug}`,
+    lastModified: now,
     changeFrequency: "weekly",
     priority: 0.8,
   }));
 
-  return [...staticPages, ...categoryPages];
+  const productPages: MetadataRoute.Sitemap = (await activeProducts()).map((p) => ({
+    url: `${SITE_URL}/product?slug=${encodeURIComponent(p.slug)}`,
+    lastModified: p.updated_at ? new Date(p.updated_at) : now,
+    changeFrequency: "weekly",
+    priority: 0.7,
+  }));
+
+  return [...staticPages, ...categoryPages, ...productPages];
 }

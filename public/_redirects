@@ -2,4 +2,3 @@
 /products/:slug /product?slug=:slug 301
 /stores/* / 302
 /seller/* / 302
-/* /index.html 200

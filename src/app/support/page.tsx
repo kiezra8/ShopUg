@@ -22,6 +22,7 @@ import {
 import { mockDb } from "@/lib/data/mockDb";
 import { supportTicketSchema, SupportTicketFormData } from "@/lib/validations/support";
 import { Header } from "@/components/layout/Header";
+import { SUPPORT_EMAIL } from "@/lib/site";
 import { Footer } from "@/components/layout/Footer";
 import { BottomNavigation } from "@/components/layout/BottomNavigation";
 
@@ -125,7 +126,7 @@ export default function SupportPage() {
               </div>
               <h3 className="font-bold text-base text-gray-900 mb-1">Email & Location</h3>
               <p className="text-xs text-gray-500">
-                support@miu.ug • Plot 18, Nakasero Road, Kampala, Uganda.
+                {SUPPORT_EMAIL ? `${SUPPORT_EMAIL} • ` : ""}Plot 18, Nakasero Road, Kampala, Uganda.
               </p>
             </div>
             <p className="text-xs font-semibold text-emerald-800 mt-4">Average response: &lt; 2 hrs</p>

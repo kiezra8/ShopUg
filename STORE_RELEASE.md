@@ -105,3 +105,31 @@ Data is encrypted in transit. Users can delete their account in the app (Account
 > Every product is verified as Made in Uganda.
 
 **Keywords (iOS, 100 chars):** uganda,shopping,kampala,mobile money,coffee,kitenge,crafts,luganda,made in uganda,market
+
+## 7. Your domain and Google Search
+
+The website is built for Google already: sitemap with every product (`/sitemap.xml`, refreshed on each
+deploy), `robots.txt`, page titles and descriptions, product data for Google rich results (price in UGX,
+stock, rating), a share image, and private pages hidden from search.
+
+**Connect the domain (Cloudflare):**
+1. Buy the domain (a `.ug` or `.com`). Buying it through Cloudflare Registrar is simplest; otherwise add the
+   domain to Cloudflare and change its nameservers at the seller.
+2. Cloudflare → Workers & Pages → your project → Custom domains → add `yourdomain` and `www.yourdomain`.
+3. Settings → Variables and secrets (Production) → add:
+   - `NEXT_PUBLIC_SITE_URL` = `https://yourdomain`
+   - `NEXT_PUBLIC_SUPPORT_EMAIL` = `support@yourdomain` (Cloudflare → Email Routing can forward it to Gmail for free)
+4. Deployments → Retry the latest deployment, so the sitemap and links use the new domain.
+5. Supabase → Authentication → URL Configuration: Site URL = `https://yourdomain`, and add
+   `https://yourdomain/**` to Redirect URLs (email confirmations and Google sign-in on the website).
+
+**Google Search Console:**
+1. [search.google.com/search-console](https://search.google.com/search-console) → Add property → **Domain** →
+   `yourdomain`. With the domain on Cloudflare, Google offers to add the DNS record automatically.
+   (Alternative: "URL prefix" + HTML tag → put the code in `NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION` and redeploy.)
+2. Sitemaps → submit `https://yourdomain/sitemap.xml`.
+3. URL Inspection → enter the home page → Request indexing.
+
+**Google Business Profile** (shows ShopUg on Google Maps and in "near me" searches):
+[business.google.com](https://business.google.com) → add ShopUg, category "Online store", add the website and
+phone number.

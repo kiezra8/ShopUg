@@ -1,15 +1,17 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Header } from "@/components/layout/Header";
+import { SUPPORT_EMAIL } from "@/lib/site";
 import { BottomNavigation } from "@/components/layout/BottomNavigation";
 
 export const metadata: Metadata = {
-  title: "Privacy Policy — ShopUg",
+  title: "Privacy Policy",
   description: "How ShopUg collects, uses and protects your information, and how to delete your account.",
+  alternates: { canonical: "/privacy" },
 };
 
 const UPDATED = "4 December 2026";
-const CONTACT = "support@miu.ug";
+const CONTACT = SUPPORT_EMAIL;
 
 const sections: { title: string; body: React.ReactNode }[] = [
   {
@@ -106,10 +108,16 @@ const sections: { title: string; body: React.ReactNode }[] = [
         <Link href="/settings" className="text-emerald-700 font-semibold underline">
           Account → Delete my account
         </Link>
-        . This permanently removes your profile, messages, saved details and order history. You can also email{" "}
-        <a href={`mailto:${CONTACT}`} className="text-emerald-700 font-semibold underline">
-          {CONTACT}
-        </a>{" "}
+        . This permanently removes your profile, messages, saved details and order history. You can also contact{" "}
+        {CONTACT ? (
+          <a href={`mailto:${CONTACT}`} className="text-emerald-700 font-semibold underline">
+            {CONTACT}
+          </a>
+        ) : (
+          <Link href="/chat" className="text-emerald-700 font-semibold underline">
+            ShopUg support in the in-app chat
+          </Link>
+        )}{" "}
         to ask us to delete it for you.
       </p>
     ),
@@ -122,10 +130,16 @@ const sections: { title: string; body: React.ReactNode }[] = [
     title: "Contact",
     body: (
       <p>
-        Questions about privacy? Email{" "}
-        <a href={`mailto:${CONTACT}`} className="text-emerald-700 font-semibold underline">
-          {CONTACT}
-        </a>
+        Questions about privacy? Contact{" "}
+        {CONTACT ? (
+          <a href={`mailto:${CONTACT}`} className="text-emerald-700 font-semibold underline">
+            {CONTACT}
+          </a>
+        ) : (
+          <Link href="/chat" className="text-emerald-700 font-semibold underline">
+            ShopUg support in the in-app chat
+          </Link>
+        )}
         . We may update this policy; the date above shows the latest version.
       </p>
     ),
