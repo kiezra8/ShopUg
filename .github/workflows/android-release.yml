@@ -1,6 +1,11 @@
 # ShopUg — Build the Android app and send it to Google Play.
 #
-# Run it from GitHub → Actions → "Android release to Google Play" → Run workflow, then pick:
+# Runs by itself on every change pushed to main (app code, pages, pictures, packages), and builds a
+# signed app bundle with a higher version number each time. Every build is published on the
+# repository's Releases page (github.com/kiezra8/ShopUg/releases) with app-release.aab attached —
+# download it there and upload it in Play Console.
+#
+# It can also be started by hand: GitHub → Actions → "Android release to Google Play" → Run workflow:
 #   track:  internal (up to 100 testers, no review) · alpha (closed testing) · beta (open testing) · production
 #   status: completed (roll out now) or draft (upload only, finish in Play Console)
 #
@@ -18,6 +23,17 @@
 name: Android release to Google Play
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - "src/**"
+      - "public/**"
+      - "android/**"
+      - "package.json"
+      - "package-lock.json"
+      - "capacitor.config.ts"
+      - "next.config.ts"
+      - ".github/workflows/android-release.yml"
   workflow_dispatch:
     inputs:
       track:
@@ -38,6 +54,9 @@ on:
 concurrency:
   group: android-release
   cancel-in-progress: false
+
+permissions:
+  contents: write # publish the build on the Releases page
 
 jobs:
   release:
@@ -109,7 +128,7 @@ jobs:
       - name: Release notes
         if: env.HAS_PLAY_KEY == 'true'
         env:
-          NOTES: ${{ inputs.release_notes }}
+          NOTES: ${{ inputs.release_notes || 'Bug fixes and improvements.' }}
         run: |
           mkdir -p whatsnew
           printf '%s\n' "$NOTES" | cut -c1-500 > whatsnew/whatsnew-en-US
@@ -121,9 +140,23 @@ jobs:
           serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
           packageName: ug.shopug.app
           releaseFiles: android/app/build/outputs/bundle/release/app-release.aab
-          track: ${{ inputs.track }}
-          status: ${{ inputs.status }}
+          track: ${{ inputs.track || 'internal' }}
+          status: ${{ inputs.status || 'completed' }}
           whatsNewDirectory: whatsnew
+
+      - name: Publish on the Releases page
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: android-v${{ env.ANDROID_VERSION_NAME }}
+          name: ShopUg ${{ env.ANDROID_VERSION_NAME }} (Android)
+          target_commitish: ${{ github.sha }}
+          files: android/app/build/outputs/bundle/release/app-release.aab
+          body: |
+            Signed Android app bundle — version **${{ env.ANDROID_VERSION_NAME }}** (versionCode ${{ env.ANDROID_VERSION_CODE }}).
+
+            **Upload to Google Play:** download `app-release.aab` below → Play Console → ShopUg → Testing (or Production) → Create new release → upload → Save → Roll out.
+
+            Changes: ${{ github.event.head_commit.message || inputs.release_notes || 'manual build' }}
 
       - name: How to upload by hand
         if: env.HAS_PLAY_KEY != 'true'
@@ -131,7 +164,7 @@ jobs:
           {
             echo "### Signed app bundle ready — version ${ANDROID_VERSION_NAME} (versionCode ${ANDROID_VERSION_CODE})"
             echo ""
-            echo "1. Scroll down to **Artifacts** on this page and download **shopug-${ANDROID_VERSION_NAME}-aab** (unzip it to get app-release.aab)."
+            echo "1. Download app-release.aab from https://github.com/${GITHUB_REPOSITORY}/releases/tag/android-v${ANDROID_VERSION_NAME} (or from **Artifacts** below)."
             echo "2. Play Console → ShopUg → Testing (or Production) → Create new release → upload app-release.aab → Next → Save → Roll out."
           } >> "$GITHUB_STEP_SUMMARY"
 
