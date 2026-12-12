@@ -35,7 +35,6 @@ export const LanguageSwitcher: React.FC<LanguageSwitcherProps> = ({ variant = "l
         const ready = lang.code === "en" || availableProviders(lang).length > 0;
         // Languages no translator can serve right now are left out (they appear once the AI translator is on)
         if (!ready && !active) return null;
-        const viaNear = !lang.google && lang.googleNear && availableProviders(lang).every((p) => p === "google");
         return (
           <li key={lang.code}>
             <button
@@ -68,7 +67,6 @@ export const LanguageSwitcher: React.FC<LanguageSwitcherProps> = ({ variant = "l
                 </span>
                 <span className="block text-[11px] text-gray-500 truncate">
                   {lang.spokenIn}
-                  {viaNear && ` · uses ${lang.googleNear!.via} wording`}
                 </span>
               </span>
               {active && <Check size={16} className="text-emerald-700 shrink-0" />}

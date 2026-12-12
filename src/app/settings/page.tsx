@@ -128,12 +128,11 @@ function AdminSettings() {
                 <KeyRound size={16} className="text-emerald-700" /> Better local-language AI (optional)
               </h3>
               <p className="text-gray-500">
-                Luganda, Swahili, Acholi, Alur, Rukiga and Rufumbira translate for free. Add a{" "}
+                Luganda, Swahili, Runyankore, Rukiga, Acholi, Alur and Rufumbira translate for free. Add a{" "}
                 <a href="https://sunbird.ai" target="_blank" rel="noopener noreferrer" className="text-emerald-700 font-bold underline">
                   Sunbird AI
                 </a>{" "}
-                key for Ugandan-built translation and speech recognition (Luganda, Runyankore, Acholi, Ateso, Lugbara).
-                Google Gemini AI runs securely on the ShopUg server and covers every other language.
+                key for Ugandan-built translation and speech recognition (Luganda, Runyankore, Acholi, Swahili).
               </p>
               <label className="block">
                 <span className="block text-gray-700 font-medium mb-1">Sunbird AI API key</span>
