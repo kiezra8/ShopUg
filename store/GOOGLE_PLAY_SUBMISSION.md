@@ -12,7 +12,9 @@ Copy the text in the grey boxes exactly.
 | App bundle | Newest `app-release.aab` from **github.com/kiezra8/ShopUg/releases** (currently **android-v1.0.5**) | Test and release → Testing / Production → Create new release |
 | App icon (512×512) | `store/play-icon-512.png` | Grow → Store presence → Main store listing → Graphics |
 | Feature graphic (1024×500) | `store/feature-graphic-1024x500.png` | same page |
-| Phone screenshots (4) | `store/screenshots/1-home.png`, `2-categories.png`, `3-food.png`, `4-product.png` | same page → Phone screenshots |
+| Phone screenshots (4, 1080×1920) | `store/screenshots-phone/` → `1-home.png`, `2-categories.png`, `3-food.png`, `4-product.png` | same page → **Phone** screenshots |
+| 7-inch tablet screenshots (4, 1200×2134) | `store/screenshots-tablet-7inch/` (same 4 names) | same page → **7-inch tablet** screenshots |
+| 10-inch tablet screenshots (4, 1600×2560) | `store/screenshots-tablet-10inch/` (same 4 names) | same page → **10-inch tablet** screenshots |
 
 Every upload needs a higher version than the last. Always take the newest release on GitHub.
 

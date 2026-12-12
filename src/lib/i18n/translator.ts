@@ -6,7 +6,7 @@
 //   3. Google Gemini (any language, lower quality for rarer ones)                                 [needs key]
 // Results are cached per language in memory + localStorage so each string is only translated once.
 
-import { AppLanguage, getLanguage } from "./languages";
+import { AppLanguage, getLanguage, googleCodeFor } from "./languages";
 import { checkAiAvailable, geminiTranslateUi, hasGemini } from "@/lib/ai/gemini";
 
 const SUNBIRD_KEY_STORAGE = "miu_sunbird_api_key";
@@ -36,7 +36,7 @@ export function setSavedSunbirdKey(key: string): void {
 export function availableProviders(lang: AppLanguage): ("sunbird" | "google" | "gemini")[] {
   const list: ("sunbird" | "google" | "gemini")[] = [];
   if (lang.sunbird && getSavedSunbirdKey()) list.push("sunbird");
-  if (lang.google) list.push("google");
+  if (googleCodeFor(lang)) list.push("google");
   if (hasGemini()) list.push("gemini");
   return list;
 }
@@ -232,7 +232,7 @@ export async function translateBatch(texts: string[], langCode: string): Promise
     let translated: (string | null)[] = [];
     try {
       if (provider === "sunbird") translated = await sunbirdTranslateBatch(missing, lang.sunbird!);
-      else if (provider === "google") translated = await googleTranslateBatch(missing, lang.google!);
+      else if (provider === "google") translated = await googleTranslateBatch(missing, googleCodeFor(lang)!);
       else translated = await geminiTranslateBatch(missing, lang.name);
     } catch {
       continue;
@@ -266,7 +266,7 @@ export async function translateToEnglish(text: string, sourceLangCode?: string):
     }
   }
   try {
-    return await googleTranslateOne(text, "en", lang?.google || "auto");
+    return await googleTranslateOne(text, "en", (lang && googleCodeFor(lang)) || "auto");
   } catch {
     return null;
   }

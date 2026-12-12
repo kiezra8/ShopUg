@@ -194,7 +194,7 @@ export const Header: React.FC = () => {
         <div className="max-w-7xl mx-auto px-3 sm:px-6 py-1.5 sm:py-2">
           <div className="flex items-center justify-between gap-3 md:gap-6">
             {/* Logo */}
-            <Link href="/" className="flex items-center gap-2 shrink min-w-0 group">
+            <Link href="/" className="flex items-center gap-2 shrink-0 group">
               {/* Brand logo (public/logo.png) */}
               <Image
                 src="/logo.png"
