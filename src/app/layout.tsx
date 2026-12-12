@@ -74,6 +74,15 @@ export const metadata: Metadata = {
     description: "Authentic Ugandan products. Pay with Mobile Money. Live delivery tracking.",
     images: ["/og-image.png"],
   },
+  // Icons under their own names (changing the file name makes Google fetch the new picture)
+  icons: {
+    icon: [
+      { url: "/shopug-icon-192.png", sizes: "192x192", type: "image/png" },
+      { url: "/shopug-icon-96.png", sizes: "96x96", type: "image/png" },
+      { url: "/shopug-icon-48.png", sizes: "48x48", type: "image/png" },
+    ],
+    apple: [{ url: "/shopug-apple-icon.png", sizes: "180x180", type: "image/png" }],
+  },
   manifest: "/manifest.json",
   robots: {
     index: true,

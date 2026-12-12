@@ -8,9 +8,9 @@
 
 /favicon.ico
   Cache-Control: public, max-age=0, must-revalidate
-/icon.png
+/shopug-icon-*
   Cache-Control: public, max-age=0, must-revalidate
-/apple-icon.png
+/shopug-apple-icon.png
   Cache-Control: public, max-age=0, must-revalidate
 /manifest.json
   Cache-Control: public, max-age=0, must-revalidate
