@@ -4,7 +4,8 @@ import type { CapacitorConfig } from "@capacitor/cli";
 // The apps bundle the exported website (`out/`), so screens open instantly from the phone itself;
 // products, orders and chat still come live from Supabase.
 const config: CapacitorConfig = {
-  appId: "ug.shopug.app",
+  // Android app ID (Google Play: com.shopug.myapp). The iPhone project keeps its own bundle ID.
+  appId: "com.shopug.myapp",
   appName: "ShopUg",
   webDir: "out",
   backgroundColor: "#ffffff",

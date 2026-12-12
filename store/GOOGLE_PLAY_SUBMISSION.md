@@ -166,6 +166,6 @@ Expected result: roughly **PEGI 3 / Everyone**, with "Users interact" and "Share
 
 ## 8. After the first upload
 
-- **Google sign-in in the app:** Test and release → **App integrity** → App signing → copy the **SHA-1** → Google Cloud Console → APIs & Services → Credentials → Create OAuth client ID → **Android** → package `ug.shopug.app` + that SHA-1.
+- **Google sign-in in the app:** Test and release → **App integrity** → App signing → copy the **SHA-1** → Google Cloud Console → APIs & Services → Credentials → Create OAuth client ID → **Android** → package `com.shopug.myapp` + that SHA-1.
 - **Supabase** → Authentication → URL Configuration → Redirect URLs: `ug.shopug.app://**` and `https://shopug.app/**`.
 - Add your Play Store link to `https://shopug.app` and your social pages once the app is public.

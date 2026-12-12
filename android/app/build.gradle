@@ -22,7 +22,8 @@ android {
     namespace = "ug.shopug.app"
     compileSdk = rootProject.ext.compileSdkVersion
     defaultConfig {
-        applicationId "ug.shopug.app"
+        // Must match the app registered in Google Play Console
+        applicationId "com.shopug.myapp"
         minSdkVersion rootProject.ext.minSdkVersion
         // Every Google Play upload needs a higher versionCode. The GitHub release workflow sets
         // ANDROID_VERSION_CODE / ANDROID_VERSION_NAME; local builds default to 1 / 1.0.0.

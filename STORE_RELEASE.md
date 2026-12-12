@@ -5,7 +5,7 @@ straight from the phone. Products, orders and chat still load live from Supabase
 
 | | Android | iPhone |
 |---|---|---|
-| App ID | `ug.shopug.app` | `ug.shopug.app` |
+| App ID | `com.shopug.myapp` | `ug.shopug.app` |
 | Project folder | `android/` | `ios/` |
 | Version | `versionName` / `versionCode` in `android/app/build.gradle` | Marketing Version / Build in Xcode |
 
@@ -57,7 +57,7 @@ Publishing (needs your Google account):
    Account deletion URL `https://<your-domain>/privacy`, Government app: No, Financial features: none.
 5. Main store listing: text from section 6, icon, feature graphic, screenshots from `store/`.
 6. Google sign-in: Play Console → Test and release → App integrity → copy the **App signing key SHA-1**,
-   and add an Android OAuth client in Google Cloud Console (package `ug.shopug.app` + that SHA-1).
+   and add an Android OAuth client in Google Cloud Console (package `com.shopug.myapp` + that SHA-1).
    Upload key SHA-1 (for local test builds): `AD:51:E9:05:AA:F3:14:32:BD:C8:ED:35:5B:A3:CA:B5:61:B4:A2:92`.
 7. Send for review. First reviews usually take a few days.
 
