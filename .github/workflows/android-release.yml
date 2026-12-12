@@ -39,8 +39,8 @@ on:
       track:
         description: "Play track"
         type: choice
-        options: [internal, alpha, beta, production]
-        default: internal
+        options: [alpha, internal, beta, production]
+        default: alpha # "alpha" = Closed testing in Play Console
       status:
         description: "Release status"
         type: choice
@@ -147,7 +147,7 @@ jobs:
           serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
           packageName: com.shopug.myapp
           releaseFiles: android/app/build/outputs/bundle/release/app-release.aab
-          track: ${{ inputs.track || 'internal' }}
+          track: ${{ inputs.track || 'alpha' }}
           status: ${{ inputs.status || 'completed' }}
           whatsNewDirectory: whatsnew
 
