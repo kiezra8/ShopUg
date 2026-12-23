@@ -16,7 +16,7 @@ import { lockPageScroll } from "@/lib/utils/scrollLock";
 const MAX_WAIT_MS = 2500; // never keep people waiting longer than this
 
 // Screens that don't show products/carousel open straight away (chat, admin, rider, tracking, account…)
-const NO_SPLASH = /^\/(chat|admin|rider|track|signin|settings|account)/;
+const NO_SPLASH = /^\/(chat|admin|rider|track|signin|settings|account|app-return)/;
 
 export function AppSplash() {
   const skip = NO_SPLASH.test(usePathname() || "");

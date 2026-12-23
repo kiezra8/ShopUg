@@ -34,21 +34,26 @@ export function NativeAppBridge() {
       if (nativePlatform() === "android") StatusBar.setBackgroundColor({ color: "#ffffff" }).catch(() => {});
 
       // Google sign-in comes back as ug.shopug.app://auth-callback?next=/settings#access_token=…
-      const urlListener = await App.addListener("appUrlOpen", async ({ url }) => {
+      const finishSignIn = async (url: string) => {
         if (!url.startsWith(NATIVE_AUTH_CALLBACK)) return;
         Browser.close().catch(() => {});
         const parsed = new URL(url);
         const hash = new URLSearchParams(parsed.hash.replace(/^#/, ""));
-        const access_token = hash.get("access_token");
-        const refresh_token = hash.get("refresh_token");
+        // Tokens arrive in the #fragment (direct from Supabase) or the ?query (via shopug.app/app-return)
+        const access_token = hash.get("access_token") || parsed.searchParams.get("access_token");
+        const refresh_token = hash.get("refresh_token") || parsed.searchParams.get("refresh_token");
         const code = parsed.searchParams.get("code");
         const supabase = createClient();
         if (access_token && refresh_token) await supabase.auth.setSession({ access_token, refresh_token });
         else if (code) await supabase.auth.exchangeCodeForSession(code).catch(() => {});
         const next = parsed.searchParams.get("next") || "/settings";
         router.replace(next.startsWith("/") && !next.startsWith("//") ? next : "/settings");
-      });
+      };
+      const urlListener = await App.addListener("appUrlOpen", ({ url }) => void finishSignIn(url));
       removers.push(() => urlListener.remove());
+      // The phone may have closed the app while the browser was open: then the link starts the app
+      const launch = await App.getLaunchUrl().catch(() => undefined);
+      if (launch?.url) void finishSignIn(launch.url);
 
       const backListener = await App.addListener("backButton", ({ canGoBack }) => {
         if (canGoBack && window.location.pathname !== "/") window.history.back();

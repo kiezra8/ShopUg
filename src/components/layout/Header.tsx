@@ -12,7 +12,6 @@ import {
   User, 
   Headphones, 
   SlidersHorizontal,
-  ChevronDown,
   X,
   ShieldCheck,
   TrendingUp,
@@ -42,7 +41,6 @@ export const Header: React.FC = () => {
   const { unread: chatUnread } = useChatUnread();
 
   const [searchQuery, setSearchQuery] = useState("");
-  const [selectedCategory, setSelectedCategory] = useState("all");
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [isMobileSearchOpen, setIsMobileSearchOpen] = useState(false);
   const [isVoiceModalOpen, setIsVoiceModalOpen] = useState(false);
@@ -134,7 +132,7 @@ export const Header: React.FC = () => {
     const hasTranslation = Boolean(aiTranslatedText && aiTranslatedText.toLowerCase().trim() !== searchQuery.toLowerCase().trim());
     const origParam = hasTranslation ? `&orig=${encodeURIComponent(searchQuery.trim())}` : "";
     router.push(
-      `/search?q=${encodeURIComponent(finalTarget)}${origParam}&cat=${selectedCategory}`
+      `/search?q=${encodeURIComponent(finalTarget)}${origParam}`
     );
   };
 
@@ -210,23 +208,7 @@ export const Header: React.FC = () => {
             {/* Desktop Prominent Search Bar */}
             <div ref={searchRef} className="hidden md:flex flex-1 max-w-2xl relative">
               <form onSubmit={handleSearchSubmit} className="flex w-full">
-                {/* Category selector */}
-                <div className="relative">
-                  <select
-                    value={selectedCategory}
-                    onChange={(e) => setSelectedCategory(e.target.value)}
-                    className="h-11 pl-3 pr-8 bg-gray-50 border border-r-0 border-gray-300 text-xs font-medium text-gray-700 rounded-l-lg focus:outline-none focus:bg-white cursor-pointer appearance-none"
-                  >
-                    <option value="all">All Categories</option>
-                    {CATEGORIES.map((cat) => (
-                      <option key={cat.id} value={cat.slug}>
-                        {cat.name}
-                      </option>
-                    ))}
-                  </select>
-                  <ChevronDown size={14} className="absolute right-2 top-3.5 text-gray-500 pointer-events-none" />
-                </div>
-
+                {/* Categories live in the side bar / category pages — no second category picker here */}
                 {/* Input field with AI Voice & Multilingual Translation */}
                 <div className="relative flex-1">
                   <input
@@ -238,7 +220,7 @@ export const Header: React.FC = () => {
                       setIsSearchOpen(true);
                     }}
                     onFocus={() => setIsSearchOpen(true)}
-                    className="w-full h-11 pl-4 pr-20 text-sm border border-gray-300 focus:border-emerald-600 focus:ring-1 focus:ring-emerald-600 focus:outline-none transition"
+                    className="w-full h-11 pl-4 pr-20 text-sm border border-gray-300 rounded-l-lg focus:border-emerald-600 focus:ring-1 focus:ring-emerald-600 focus:outline-none transition"
                   />
 
                   <div className="absolute right-2.5 top-2 flex items-center gap-1">

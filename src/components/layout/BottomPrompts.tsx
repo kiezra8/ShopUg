@@ -79,7 +79,7 @@ export function BottomPrompts() {
     };
   }, []);
 
-  const hidden = /^\/(chat|admin|rider|track)/.test(pathname);
+  const hidden = /^\/(chat|admin|rider|track|app-return)/.test(pathname);
   if (hidden || consent === undefined) return null;
 
   const dismissInstall = () => {

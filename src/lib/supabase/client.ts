@@ -23,7 +23,9 @@ export function createClient(): SupabaseClient {
       auth: {
         persistSession: true,
         autoRefreshToken: true,
-        detectSessionInUrl: true, // finishes sign-in when someone opens the email confirmation link
+        // Finishes sign-in when someone opens the email confirmation link — except on /app-return,
+        // where a login meant for the phone app is passed on to the app instead of signing in the browser
+        detectSessionInUrl: typeof window === "undefined" || !window.location.pathname.startsWith("/app-return"),
         storageKey: AUTH_STORAGE_KEY,
         storage: typeof window !== "undefined" ? window.localStorage : undefined,
       },

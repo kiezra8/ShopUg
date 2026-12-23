@@ -10,7 +10,8 @@ import type { User } from "@supabase/supabase-js";
 import { UserProfile, UserRole } from "@/types/marketplace";
 import { createClient } from "@/lib/supabase/client";
 import { SUPABASE_ANON_KEY, SUPABASE_URL } from "@/lib/supabase/config";
-import { isNativeApp, NATIVE_AUTH_CALLBACK } from "@/lib/native";
+import { isNativeApp } from "@/lib/native";
+import { SITE_URL } from "@/lib/site";
 
 interface SignUpInput {
   email: string;
@@ -215,12 +216,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const back = redirectTo && redirectTo.startsWith("/") && !redirectTo.startsWith("//") ? redirectTo : "/settings";
 
     // Inside the Android / iPhone app: Google refuses sign-in inside an app's web view, so open the
-    // system browser and come back through the app link (handled in NativeAppBridge).
+    // system browser. Google returns to shopug.app/app-return, which hands the login to the app
+    // through its link (handled in NativeAppBridge) — the browser itself is never signed in.
     if (isNativeApp()) {
       const { data, error } = await supabase.auth.signInWithOAuth({
         provider: "google",
         options: {
-          redirectTo: `${NATIVE_AUTH_CALLBACK}?next=${encodeURIComponent(back)}`,
+          redirectTo: `${SITE_URL}/app-return?next=${encodeURIComponent(back)}`,
           skipBrowserRedirect: true,
           queryParams: { prompt: "select_account" },
         },
